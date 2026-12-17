@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import cmd2
 
-from smal.plugins.apis.device import ConnectedDevice
+from smal.plugins.capabilities.device import ConnectedDevice
 from smal.repl.repl_like import REPLLike  # noqa: TC001 - Pydantic requires this at runtime for type checking
 from smal.repl.target_module import TargetModule  # noqa: TC001 - Pydantic requires this at runtime for type checking
 

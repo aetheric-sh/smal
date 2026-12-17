@@ -1,6 +1,6 @@
 # Workspace plugin design
 
-The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. The [device protocols](../src/smal/plugins/apis/device.py) are implemented. The REPL supports [workspace targets](../docs/workspace-manifest.md#device-targets).
+The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. The [device protocols](../src/smal/plugins/capabilities/device.py) are implemented. The REPL supports [workspace targets](../docs/workspace-manifest.md#device-targets).
 
 ## Authoring a plugin
 
@@ -39,7 +39,7 @@ runtime = Runtime()
 plugin = get_plugin()
 runtime.plugins.register(plugin, alias="machines")
 assert runtime.plugins.resolve("machines") is plugin
-assert runtime.registry.resolve("validate") is plugin.commands[0]
+assert runtime.commands.resolve("validate") is plugin.commands[0]
 ```
 
 Register descriptors before building frontend commands. Provider IDs and workspace aliases share a namespace. A conflicting provider ID, alias, command, or command alias raises `ValueError` and leaves both registries unchanged. The caller decides how to report a rejected plugin and whether to continue loading others.
@@ -129,7 +129,7 @@ finally:
 
 The driver defines its own option names and types. `connect_device` runs Pydantic validation before calling the driver. A connection can implement either optional protocol, both, or neither. See the [simulated driver tests](../src/smal/tests/test_device.py) for complete examples.
 
-The [legacy adapter](../src/smal/plugins/legacy.py) wraps the current `ConnectedDevice` and delegates to the legacy module's `send_msg(device, content)` and `harvest(name, device)` functions. Existing target modules require `harvest`. New providers may omit it. Keep legacy `CMD_SETS` in the REPL adapter during migration. New commands use the shared `Command` contract.
+The [legacy adapter](../src/smal/repl/legacy_driver.py) wraps the current `ConnectedDevice` and delegates to the legacy module's `send_msg(device, content)` and `harvest(name, device)` functions. Existing target modules require `harvest`. New providers may omit it. Keep legacy `CMD_SETS` in the REPL adapter during migration. New commands use the shared `Command` contract.
 
 ## Session behavior
 
@@ -147,5 +147,5 @@ The [legacy adapter](../src/smal/plugins/legacy.py) wraps the current `Connected
 - [x] Add local provider discovery, per-invocation trust checks, and isolated registration before frontend dispatch.
 - [x] Add manifest targets.
 - [x] Test two targets sharing a provider, one invalid target, an untrusted file with an import side effect, an API mismatch, and a command collision. Verify no connection opens during activation.
-- [ ] Verify REPL connection reuse, unsupported operations, and one-shot cleanup on success and failure.
+- [x] Verify REPL connection reuse, unsupported operations, and one-shot cleanup on success and failure.
 - [x] Add installed entry points in the `smal.plugins` group.

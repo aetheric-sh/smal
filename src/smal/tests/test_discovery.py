@@ -11,7 +11,7 @@ import pytest
 from smal.core.context import create_runtime
 from smal.core.workspace import Workspace, find_workspace
 from smal.plugins.discovery import discover_plugins
-from smal.tests.test_commands import MACHINE, run_smal
+from smal.tests.test_commands import MACHINE, run_session, run_smal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,8 +84,8 @@ def test_isolated_discovery(tmp_path: Path) -> None:
     runtime = create_runtime(workspace=manifest, trusted_files=files)
     assert not marker.exists()
     assert runtime.plugins.resolve("board") is runtime.plugins.resolve("custom")
-    assert runtime.registry.resolve("verify") is not None
-    assert runtime.registry.resolve("validate") is not None
+    assert runtime.commands.resolve("verify") is not None
+    assert runtime.commands.resolve("validate") is not None
     for name in ("invalid", "link", "missing", "untrusted", "incompatible", "conflict", "reserved", "broken", "duplicate"):
         assert any(repr(name) in warning for warning in runtime.warnings)
 
@@ -116,15 +116,26 @@ def test_installed_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     (package / "entry_points.txt").write_text("[smal.plugins]\nacme.demo = sample_provider:get_plugin\n")
     (tmp_path / "sample_provider.py").write_text(PROVIDER)
     monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr("smal.core.trust.trust_path", lambda: tmp_path / "trust.json")
     candidate = next(discover_plugins(Workspace.from_file(manifest), tmp_path, []))
     assert candidate.source.name == "acme.demo"
     assert create_runtime(workspace=manifest).warnings
     assert "sample_provider" not in sys.modules
     try:
+        standalone = create_runtime()
+        trust = standalone.commands.resolve("trust")
+        assert trust is not None
+        args = trust.parser().parse_args(["add", "--entry-point", "acme.demo"])
+        assert trust.execute(standalone, args).ok
+        assert "sample_provider" not in sys.modules
+        assert create_runtime(workspace=manifest).loaded_plugins == {"external"}
+        (package / "METADATA").write_text("Name: sample-provider\nVersion: 2.0\n")
+        assert not create_runtime(workspace=manifest).loaded_plugins
+        assert trust.execute(standalone, trust.parser().parse_args(["remove", "--entry-point", "acme.demo"])).ok
         runtime = create_runtime(workspace=manifest, trusted_entry_points=frozenset({"acme.demo"}))
         assert not runtime.warnings
         assert runtime.plugins.resolve("external") is not None
-        assert runtime.registry.resolve("verify") is not None
+        assert runtime.commands.resolve("verify") is not None
     finally:
         sys.modules.pop("sample_provider", None)
 
@@ -145,3 +156,77 @@ def test_frontends(tmp_path: Path) -> None:
     assert run_smal(tmp_path, "verify", "test.smal").returncode != 0
     assert run_smal(tmp_path, "validate", "test.smal").returncode == 0
     assert "verify" in run_smal(tmp_path, *options, "--help").stdout
+
+
+def test_workspace_lifecycle(tmp_path: Path) -> None:
+    """Swap registries and resources together and retain the last usable workspace on failure."""
+    (tmp_path / "good.py").write_text(PROVIDER)
+    (tmp_path / "test.smal").write_text(MACHINE)
+    (tmp_path / "demo.smalws").write_text(
+        HEADER + "settings: {format: json, machine: test.smal}\nresources: {machines: ['*.smal']}\nplugins: {board: {path: good.py}}"
+    )
+    (tmp_path / "bad.smalws").write_text(HEADER.replace(">=0", ">=999"))
+    result = run_session(
+        tmp_path,
+        """
+from pathlib import Path
+from smal.core.context import create_runtime
+from smal.repl.repl_main import SMALREPL
+
+initial = create_runtime(trusted_files=frozenset({Path("good.py")}))
+app = SMALREPL(runtime=initial)
+app.aliases["verify"] = "help"
+app.onecmd("workspace activate demo.smalws")
+assert app.runtime is initial
+assert app.aliases.pop("verify") == "help"
+app.onecmd("workspace activate demo.smalws")
+active = app.runtime
+assert active.active_machine.name == "Test"
+assert active.output_format == "json"
+assert active.interactive and hasattr(app, "do_verify")
+app.onecmd("verify test.smal")
+app.onecmd("workspace activate bad.smalws")
+assert app.runtime is active
+path = Path("demo.smalws")
+original = path.read_text()
+path.write_text("name: [")
+app.onecmd("workspace reload")
+assert app.runtime is active and hasattr(app, "do_verify")
+path.write_text(original.replace("name: Test", "name: Revised"))
+Path("added.smal").touch()
+active.active_connection = object()
+app.onecmd("workspace deactivate")
+assert app.runtime is active
+active.active_connection = None
+app.onecmd("workspace reload")
+assert app.runtime.manifest.name == "Revised"
+assert "added.smal" in app.runtime.resources.machines
+assert hasattr(app, "do_verify")
+app.onecmd("workspace deactivate")
+assert app.runtime.workspace is None and app.runtime.active_machine is None
+assert app.runtime.output_format == "text"
+assert not app.runtime.resources.machines
+assert not hasattr(app, "do_verify")
+assert app.runtime.commands.resolve("verify") is None
+app.onecmd("workspace info")
+app.postloop()
+""",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Disconnect from the device" in result.stdout
+    assert "No active workspace" in result.stdout
+
+
+def test_workspace_switch_format_override(tmp_path: Path) -> None:
+    """Keep the explicit CLI format through every REPL transition."""
+    (tmp_path / "demo.smalws").write_text(HEADER)
+    session = run_smal(
+        tmp_path,
+        "--no-workspace",
+        "--format",
+        "json",
+        "repl",
+        script="workspace reload\nworkspace activate .\nworkspace reload\nworkspace deactivate\nworkspace deactivate\nexit\n",
+    )
+    assert [json.loads(line)["ok"] for line in session.stdout.splitlines() if line.startswith("{")] == [False, True, True, True, False]
+    assert run_smal(tmp_path, "workspace", "reload").returncode == 1

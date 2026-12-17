@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from smal.plugins.apis.device import DEVICE_CAPABILITY, ConnectedDevice
+from smal.plugins.capabilities.device import DEVICE_CAPABILITY, ConnectedDevice
 from smal.plugins.contract import Plugin, PluginMetadata
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from smal.plugins.apis.device import DeviceMessage
+    from smal.plugins.capabilities.device import DeviceMessage
     from smal.repl.target_api import ConnectFn, HarvestFn, SendMsgFn
 
 

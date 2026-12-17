@@ -12,7 +12,8 @@ from pydantic import BaseModel
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.completers import module_completer
 from smal.repl.connection import DeviceConnection
-from smal.repl.helpers import echo_table, get_fn_from_module, get_persistence, import_external_module_from_file, parse_key_value, parse_params
+from smal.core.arguments import parse_key_value
+from smal.repl.helpers import echo_table, get_fn_from_module, get_persistence, import_external_module_from_file, parse_params
 from smal.repl.target_module import TargetModule
 
 if TYPE_CHECKING:

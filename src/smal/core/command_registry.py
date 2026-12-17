@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from smal.core.command import Command
 
 
-class Registry:
+class CommandRegistry:
     """Keep canonical names and aliases in a single namespace."""
 
     def __init__(self) -> None:

@@ -43,6 +43,11 @@ class DisableArgs(BaseModel):
 class RulesCmdSet(SMALCmdSet):
     """Command set for handling rules in the SMAL REPL."""
 
+    def _warn_if_overridden(self, name: str) -> None:
+        manifest = self._cmd.runtime.manifest
+        if manifest and any(manifest.settings.rules.resolve(item.name) != "inherit" for item in ALL_RULES if name.lower() == "all" or item.name == name):
+            self.parent_app.print_warning("Personal settings saved. Workspace policy still takes precedence.")
+
     @cmd2.with_argparser(_rules_parser)
     def do_rules(self, args: argparse.Namespace) -> None:
         """Manage SMAL state machine rules.
@@ -84,6 +89,7 @@ class RulesCmdSet(SMALCmdSet):
             persistence.enable_rule(rule.name, True, write_to_file=False)
             parent_app.print_success(f"Rule '{rule.name}' has been enabled.")
         persistence.save()
+        self._warn_if_overridden(parsed_args.name)
 
     @cmd2.as_subcommand_to("rules", "disable", _disable_parser, help="Disable 1 or more rules from being evaluated.")
     def rules_disable(self, args: argparse.Namespace) -> None:
@@ -111,6 +117,7 @@ class RulesCmdSet(SMALCmdSet):
             persistence.enable_rule(rule.name, False, write_to_file=False)
             parent_app.print_success(f"Rule '{rule.name}' has been disabled.")
         persistence.save()
+        self._warn_if_overridden(parsed_args.name)
 
     @cmd2.as_subcommand_to(
         "rules",
@@ -126,16 +133,19 @@ class RulesCmdSet(SMALCmdSet):
 
         """
         persistence = get_persistence()
-        # Persistence should always have all rules in its rules dict
-        rules = [next(r for r in ALL_RULES if r.name == rule_name) for rule_name in persistence.rules]
-        rules_data = [[r.name, str(persistence.is_rule_enabled(r)), r.description] for r in rules]
+        manifest = self._cmd.runtime.manifest
+        policy = manifest.settings.rules if manifest else None
+        rules_data = [
+            [item.name, str(persistence.rules.get(item.name, True)), policy.resolve(item.name) if policy else "inherit", item.description] for item in ALL_RULES
+        ]
         echo_table(
             "SMAL Ruleset",
-            ["Name", "Enabled", "Description"],
+            ["Name", "Personal", "Workspace", "Description"],
             rules_data,
             col_metadata={
                 "Name": {"style": "cyan"},
-                "Enabled": {"style": "green"},
+                "Personal": {"style": "green"},
+                "Workspace": {"style": "magenta"},
                 "Description": {"style": "yellow"},
             },
         )

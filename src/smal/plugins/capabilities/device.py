@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any, Final, Literal, Protocol, TypeAlias, TypeVar, runtime_checkable
 
 from pydantic import BaseModel
@@ -84,3 +85,16 @@ def connect_device(driver: DeviceDriver[Options], options: dict[str, Any]) -> Co
     if not isinstance(device, ConnectedDevice):
         raise TypeError("Device driver connect() must return a ConnectedDevice")
     return device
+
+
+@dataclass(frozen=True)
+class DeviceTarget:
+    """A named provider binding with independently validated connection options."""
+
+    plugin: str
+    driver: DeviceDriver
+    options: dict[str, Any] = field(repr=False)
+
+    def connect(self, **overrides: Any) -> ConnectedDevice:
+        """Validate per-connection overrides without changing workspace settings."""
+        return connect_device(self.driver, {**self.options, **overrides})

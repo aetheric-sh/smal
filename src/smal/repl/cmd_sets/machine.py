@@ -12,11 +12,12 @@ from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.completers import machine_completer
 from smal.repl.helpers import echo_table, get_persistence
 from smal.repl.repl_like import REPLLike  # noqa: TC001 - Pydantic requires this at runtime for type validation
-from smal.schemas.machine import Machine
 from smal.utilities import constants as SMALConstants
 
 if TYPE_CHECKING:
     import argparse
+
+    from smal.schemas.machine import Machine
 
 _machine_parser = cmd2.Cmd2ArgumentParser()
 _machine_parser.add_subparsers(title="subcommand", help="subcommand help")
@@ -87,6 +88,7 @@ class MachineCmdSet(SMALCmdSet):
         """
         parsed_args = LoadArgs.model_validate(vars(args))
         parent_app = self.parent_app
+        parsed_args.file = self._cmd.runtime.resources.resolve_input(parsed_args.file, "machines")
         if not parsed_args.file.exists():
             parent_app.print_error(f"File or directory not found: {parsed_args.file}")
             return
@@ -128,13 +130,15 @@ class MachineCmdSet(SMALCmdSet):
         """
         parent_app = self.parent_app
         persistence = get_persistence()
+        resources = self._cmd.runtime.resources.machines
         machine_names = list(persistence.machines.keys())
-        if not machine_names:
+        if not machine_names and not resources:
             parent_app.print_warning("No loaded machines found.")
             return
         machine_data = [[machine_name, str(persistence.machine_paths.get(machine_name))] for machine_name in machine_names]
+        machine_data.extend([key, "workspace"] for key in resources)
         echo_table(
-            "Loaded SMAL Machines",
+            "Available SMAL Machines",
             ["Name", "Path"],
             machine_data,
             col_metadata={
@@ -156,6 +160,16 @@ class MachineCmdSet(SMALCmdSet):
         """
         parsed_args = SwitchArgs.model_validate(vars(args))
         parent_app = self.parent_app
+        try:
+            path = self._cmd.runtime.resources.machine_path(parsed_args.name)
+            if path is not None:
+                machine = self._cmd.runtime.load_machine(path)
+                parent_app.set_active_machine(machine)
+                parent_app.print_success(f"Switched to machine '{machine.name}'.")
+                return
+        except Exception as exc:  # noqa: BLE001 - Keep the current selection on machine load failure.
+            parent_app.print_error(str(exc))
+            return
         persistence = get_persistence()
         machine = persistence.machines.get(parsed_args.name)
         if not machine:
@@ -168,7 +182,12 @@ class MachineCmdSet(SMALCmdSet):
                     return
             parent_app.print_error(f"No loaded machine found with name '{parsed_args.name}'.")
             return
-        parent_app.set_active_machine(machine)
+        try:
+            selected = self._cmd.runtime.cached_machine(machine, persistence.machine_paths.get(parsed_args.name))
+        except Exception as exc:  # noqa: BLE001 - Leave the active machine unchanged if policy rejects the cache.
+            parent_app.print_error(str(exc))
+            return
+        parent_app.set_active_machine(selected)
         parent_app.print_success(f"Switched to machine '{machine.name}'.")
 
     @cmd2.as_subcommand_to("machine", "update", _update_parser, help="Update a loaded SMAL state machine definition from its source file")
@@ -207,11 +226,14 @@ class MachineCmdSet(SMALCmdSet):
         if not overwrite:
             for name, path in persistence.machine_paths.items():
                 if path == file_path and (machine := persistence.machines.get(name)) is not None:
-                    parent_app.print_success(f"Successfully loaded '{machine.name}' machine definition from cache.", omit_heading=True)
-                    return machine
+                    try:
+                        return self._cmd.runtime.cached_machine(machine, path)
+                    except Exception as exc:  # noqa: BLE001 - Report policy failures without changing the selection.
+                        parent_app.print_error(str(exc))
+                        return None
         with parent_app.console.status(f"[bold blue]Loading machine definition from file {file_path}...[/bold blue]"):
             try:
-                machine_from_file = Machine.from_file(file_path)
+                machine_from_file = self._cmd.runtime.load_machine(file_path)
                 parent_app.print_success(f"Successfully loaded machine definition from file: {file_path}.", omit_heading=True)
                 persistence.add_machine(machine_from_file, overwrite=overwrite, save=True)
                 if persistence.machine_paths.get(machine_from_file.name) != file_path:

@@ -15,12 +15,12 @@ from rich.console import Console
 
 from smal.core.context import Runtime, create_runtime
 from smal.repl.cmd_sets.registered import registered_commands
+from smal.plugins.bundled.devices import add_operation_args
 from smal.repl.cmd_sets import (
     AliasCmdSet,
     CodeCmdSet,
     CorrectionsCmdSet,
     DebugCmdSet,
-    DiagramCmdSet,
     LogCmdSet,
     MachineCmdSet,
     ModuleCmdSet,
@@ -37,7 +37,6 @@ from smal.repl.helpers import (
     get_persistence,
     get_variable_from_module,
     import_external_module_from_file,
-    parse_key_value,
     parse_params,
     reset_persistence_cache,
 )
@@ -50,7 +49,7 @@ if TYPE_CHECKING:
     import argparse
 
     from smal.repl.target_api import ConnectFn, HarvestFn, SendMsgFn
-    from smal.schemas.state_machine import StateMachine
+    from smal.schemas.machine import Machine
 
 _connect_parser = cmd2.Cmd2ArgumentParser()
 _source = _connect_parser.add_mutually_exclusive_group()
@@ -62,40 +61,7 @@ _source.add_argument(
     completer=cmd2.Cmd.path_complete,
     help="The path to the module containing the connect function for your device.",
 )
-_connect_parser.add_argument(
-    "-p",
-    "--param",
-    action="append",
-    type=parse_key_value,
-    help="Repeatable key=value pair (e.g., -p key1=value1 -p key2=value2) to pass additional parameters to the connect function.",
-)
-
-
-class ConnectArgs(BaseModel):
-    """Model describing the arguments to the connect command."""
-
-    target: str | None = None
-    module: Path | None = None
-    param: list[tuple[str, Any]] | None = None
-
-
-_cinfo_parser = cmd2.Cmd2ArgumentParser()
-
-_disconnect_parser = cmd2.Cmd2ArgumentParser()
-_disconnect_parser.add_argument(
-    "-p",
-    "--param",
-    action="append",
-    type=parse_key_value,
-    help="Repeatable key=value pair (e.g., -p key1=value1 -p key2=value2) to pass additional parameters to the disconnect function.",
-)
-
-
-class DisconnectArgs(BaseModel):
-    """Model describing the arguments to the disconnect command."""
-
-    param: list[tuple[str, Any]] | None = None
-
+add_operation_args(_connect_parser, "connect")
 
 _clean_parser = cmd2.Cmd2ArgumentParser()
 _clean_parser.add_argument(
@@ -127,7 +93,6 @@ class SMALREPL(cmd2.Cmd):
         CodeCmdSet,
         CorrectionsCmdSet,
         DebugCmdSet,
-        DiagramCmdSet,
         LogCmdSet,
         MachineCmdSet,
         ModuleCmdSet,
@@ -157,8 +122,7 @@ class SMALREPL(cmd2.Cmd):
         # Restore aliases persisted by a previous session's `alias save` so they're immediately usable.
         for name, tokens in get_persistence().aliases.items():
             self.aliases[name] = " ".join(tokens)
-        self._active_machine: StateMachine | None = None  # Placeholder for the active machine object
-        self._active_connection: DeviceConnection | None = None  # Placeholder for the active connection object
+        self.runtime.interactive = True
         self._active_module: TargetModule | None = None  # Placeholder for the active module
         self._origin_command: str | None = None
         self._console = Console()
@@ -167,10 +131,33 @@ class SMALREPL(cmd2.Cmd):
         self._module_metadata: dict[str, Any] = module_metadata or {}
         for command_set in self.BUILTIN_COMMAND_SETS:
             self.register_command_set(command_set())
-        self.register_command_set(registered_commands(self.runtime))
+        self._registered = registered_commands(self.runtime)
+        self.register_command_set(self._registered)
+        self.runtime.replace_runtime = self._replace_runtime
         if module_load_on_init is not None:
             self.set_active_module(module_load_on_init)
         self._update_prompt()
+
+    def _replace_runtime(self, candidate: Runtime) -> None:
+        """Publish a new session only after its commands install successfully."""
+        for name in self.aliases.keys() | self.macros.keys():
+            if candidate.commands.resolve(name):
+                raise ValueError(f"Command {name!r} conflicts with a session alias or macro.")
+        candidate.interactive = True
+        try:
+            replacement = registered_commands(candidate)
+            self.unregister_command_set(self._registered)
+            try:
+                self.register_command_set(replacement)
+            except Exception:
+                self.register_command_set(self._registered)
+                raise
+        except Exception as exc:
+            raise RuntimeError(f"Cannot replace workspace commands: {exc}") from exc
+        self._registered = replacement
+        self.runtime.replace_runtime = None
+        self.runtime = candidate
+        candidate.replace_runtime = self._replace_runtime
 
     def postloop(self) -> None:
         """Dispose of the logger's handlers once the command loop exits, regardless of how it stopped.
@@ -178,8 +165,8 @@ class SMALREPL(cmd2.Cmd):
         Unlike `do_exit`/`do_EOF`, this hook runs no matter which command (or exception) ended the loop, so
         it's the one place that reliably closes the log file handle before the process exits.
         """
-        if self._active_connection is not None and self._active_connection.is_connected:
-            self._disconnect_from_device()
+        self._disconnect_from_device()
+        self.runtime.replace_runtime = None
         self._logger.close()
         super().postloop()
 
@@ -206,21 +193,6 @@ class SMALREPL(cmd2.Cmd):
         if getattr(statement, "command", None) == "alias":
             self._persist_aliases()
         return super().postcmd(stop, statement)
-
-    @cmd2.with_argparser(_cinfo_parser)
-    def do_cinfo(self, args: argparse.Namespace) -> None:  # noqa: ARG002 - Unused method argument
-        """Display information about the current device connection.
-
-        Args:
-            args (argparse.Namespace): The parsed command-line arguments (not used in this command).
-
-        """
-        if self._active_connection is None or not self._active_connection.is_connected:
-            self.console.print("[bold red]No active device connection.[/bold red]")
-            return
-        self.console.print(f"[bold green]Active device connection:[/bold green] {self._active_connection.name}")
-        self.console.print("[bold magenta]Connection details:[/bold magenta]")
-        self.console.print(self._active_connection.connection_details_str or "[bold yellow]No connection details available.[/bold yellow]")
 
     @cmd2.with_argparser(_clean_parser)
     def do_clean(self, args: argparse.Namespace) -> None:
@@ -254,16 +226,6 @@ class SMALREPL(cmd2.Cmd):
         reset_persistence_cache()
         self.console.print(f"[bold green]Removed application data directory: {app_dir}[/bold green]")
 
-    def do_targets(self, args: cmd2.Statement) -> None:
-        """List available workspace targets and their providers."""
-        if args.strip() not in ("", "list"):
-            self.print_error("Usage: targets list")
-            return
-        if not self.runtime.targets:
-            self.poutput("No workspace targets available.")
-        for name, target in self.runtime.targets.items():
-            self.poutput(f"{name} ({target.plugin})")
-
     @cmd2.with_argparser(_connect_parser)
     def do_connect(self, args: argparse.Namespace) -> None:
         """Connect to an arbitrary device.
@@ -272,56 +234,30 @@ class SMALREPL(cmd2.Cmd):
             args (argparse.Namespace): The parsed command-line arguments containing the module path and optional keyword arguments for the connect function.
 
         """
-        if self._active_connection is not None and self._active_connection.is_connected:
-            self.console.print(
-                f"[bold red]Already connected to device: {self._active_connection.name}. Disconnect first with the `disconnect` command.[/bold red]",
-            )
+        if args.target is not None:
+            self.dispatch_registered("connect", args)
             return
-        parsed_args = ConnectArgs.model_validate(vars(args))
-        try:
-            extra_kwargs: dict[str, Any] = parse_params(parsed_args.param or [])
-        except ValueError as e:
-            self.print_error(f"Failed to process connection arguments: {e}")
+        if self.runtime.active_connection is not None:
+            self.print_error("Already connected. Disconnect before switching devices.")
             return
         try:
-            if parsed_args.target is not None:
-                target = self.runtime.targets.get(parsed_args.target)
-                if target is None:
-                    self.print_error(f"Workspace target {parsed_args.target!r} is unavailable.")
-                    return
-                device = target.connect(**extra_kwargs)
-                try:
-                    self._active_connection = DeviceConnection(name=device.get_name(), device=device, target=parsed_args.target)
-                except Exception:
-                    device.disconnect()
-                    raise
-                self.print_success(f"Connected to device: {self._active_connection.name}")
-                return
-            module = args.module or (self._active_module.filepath if self._active_module else None)
-            self.console.print(f"[bold blue]Attempting connection to device using module {module}...[/bold blue]")
-            self._active_connection = DeviceConnection.create(self, self._active_module, args.module, **extra_kwargs)
-            if self._active_connection is not None:
-                self.print_success(f"Connected to device: {self._active_connection.name}")
-            else:
+            connection = DeviceConnection.create(self, self._active_module, args.module, **parse_params(args.param))
+            if connection is None:
                 self.print_error("Connection failed. No device returned.")
-        except Exception as e:  # noqa: BLE001 - Broad exception caught for user-facing error handling
-            self.print_error(f"{e}")
+                return
+            self.runtime.active_connection = connection.device
+            self.print_success(f"Connected to device: {connection.name}")
+        except Exception as exc:  # noqa: BLE001 - Report legacy module failures without ending the session.
+            self.print_error(str(exc))
 
-    @cmd2.with_argparser(_disconnect_parser)
-    def do_disconnect(self, args: argparse.Namespace) -> None:
-        """Disconnect from the active device connection, if there is one.
-
-        Args:
-            args (argparse.Namespace): The parsed command-line arguments containing optional keyword arguments for the disconnect function.
-
-        """
-        parsed_args = DisconnectArgs.model_validate(vars(args))
-        try:
-            extra_kwargs: dict[str, Any] = parse_params(parsed_args.param or [])
-        except ValueError as e:
-            self.print_error(f"Failed to process disconnection arguments: {e}")
+    def dispatch_registered(self, name: str, args: argparse.Namespace) -> None:
+        """Delegate from cmd2 commands that also support legacy module options."""
+        command = self.runtime.commands.resolve(name)
+        if command is None:
+            self.print_error(f"Command {name!r} is unavailable.")
             return
-        self._disconnect_from_device(**extra_kwargs)
+        result = command.execute(self.runtime, args)
+        self.poutput(result.render(self.runtime.output_format))
 
     def do_EOF(self, arg: str) -> bool:  # noqa: ARG002 - Unused method argument
         """Exit the REPL on EOF (Ctrl+D).
@@ -334,7 +270,6 @@ class SMALREPL(cmd2.Cmd):
 
         """
         self.console.print("\n[bold blue] EOF (Ctrl+D) detected, exiting SMAL REPL...[/bold blue]")
-        self._disconnect_from_device()
         return True
 
     def do_exit(self, arg: str) -> bool:  # noqa: ARG002 - Unused method argument
@@ -347,7 +282,6 @@ class SMALREPL(cmd2.Cmd):
             bool: True if the REPL should exit, False otherwise.
 
         """
-        self._disconnect_from_device()
         return True
 
     def do_graphviz(self, arg: str) -> None:  # noqa: ARG002 - Unused method argument
@@ -407,17 +341,20 @@ class SMALREPL(cmd2.Cmd):
             DeviceConnection | None: The currently active device connection, or None if no connection is active.
 
         """
-        return self._active_connection
+        device = self.runtime.active_connection
+        if device is None:
+            return None
+        return DeviceConnection(name=device.get_name(), device=device, target=self.runtime.active_target)
 
     @property
-    def active_machine(self) -> StateMachine | None:
+    def active_machine(self) -> Machine | None:
         """Get the currently active state machine.
 
         Returns:
-            StateMachine | None: The currently active state machine, or None if no machine is active.
+            Machine | None: The currently active state machine, or None if no machine is active.
 
         """
-        return self._active_machine
+        return self.runtime.active_machine
 
     @property
     def active_module(self) -> TargetModule | None:
@@ -531,14 +468,14 @@ class SMALREPL(cmd2.Cmd):
         msg = f"{prefix + ' ' if prefix else ''}[bold yellow]{'Warning: ' if not omit_heading else ''}{message}[/bold yellow]"
         self.console.print(msg)
 
-    def set_active_machine(self, machine: StateMachine) -> None:
+    def set_active_machine(self, machine: Machine) -> None:
         """Set the currently active state machine.
 
         Args:
-            machine (StateMachine): The state machine to set as active.
+            machine (Machine): The state machine to set as active.
 
         """
-        self._active_machine = machine
+        self.runtime.active_machine = machine
 
     def set_active_module(self, module_file: Path) -> None:
         """Set the active module for the REPL.
@@ -590,20 +527,12 @@ class SMALREPL(cmd2.Cmd):
         """Set the module metadata for the REPL."""
         self._module_metadata = metadata
 
-    def _disconnect_from_device(self, **kwargs: Any) -> None:
-        if self._active_connection is None or not self._active_connection.is_connected:
-            self.console.print("[bold green]No active device connection to disconnect from.[/bold green]")
-            return
-        device_name = self._active_connection.name
-        self.print_warning(f"Active device connection detected, attempting to disconnect {device_name}...")
-        try:
-            with self.console.status(f"[bold blue]Disconnecting from device {device_name}...[/bold blue]"):
-                if self._active_connection.disconnect(**kwargs):
-                    self.print_success(f"Successfully disconnected from device {device_name}.")
-                else:
-                    self.print_error(f"Failed to disconnect from device {device_name}.")
-        except Exception as e:  # noqa: BLE001 - Broad exception caught for user-facing error handling
-            self.print_error(f"Error occurred while disconnecting from device {device_name}: {e}.")
+    def _disconnect_from_device(self) -> None:
+        if self.runtime.active_connection is not None:
+            try:
+                self.runtime.disconnect()
+            except Exception as exc:  # noqa: BLE001 - A driver failure must not prevent terminal cleanup.
+                self.print_error(str(exc))
 
     def _persist_history(self) -> None:
         """Persist command history to disk, recreating the parent directory if `clean --del-dir` removed it.
@@ -624,8 +553,8 @@ class SMALREPL(cmd2.Cmd):
 
     def _update_prompt(self) -> None:
         """Update the prompt with the active connection, machine, and module."""
-        stylized_connection_str = self._active_connection.connection_info_str if self._active_connection else cmd2.stylize("disconnected", "bold red")
-        stylized_machine_str = cmd2.stylize(self._active_machine.name, "bold green") if self._active_machine else cmd2.stylize("null", "bold red")
+        stylized_connection_str = connection.connection_info_str if (connection := self.active_connection) else cmd2.stylize("disconnected", "bold red")
+        stylized_machine_str = cmd2.stylize(self.runtime.active_machine.name, "bold green") if self.runtime.active_machine else cmd2.stylize("null", "bold red")
         stylized_module_str = cmd2.stylize(self._active_module.filepath.name, "bold green") if self._active_module else cmd2.stylize("null", "bold red")
         machine_str = f"|mach:{stylized_machine_str}" if self.utilizes_state_machines else ""
         self.prompt = f"{self.repl_name}[conn:{stylized_connection_str}{machine_str}|mod:{stylized_module_str}]> "

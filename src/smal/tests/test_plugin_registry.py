@@ -7,8 +7,9 @@ import pytest
 from pydantic import BaseModel
 
 from smal.core.context import Runtime, create_runtime
-from smal.core.registry import Registry
+from smal.core.command_registry import CommandRegistry
 from smal.plugins import Plugin, PluginMetadata, PluginRegistry
+from smal.plugins.bundled.state_machines.diagram import DIAGRAM
 from smal.plugins.bundled.state_machines.validate import VALIDATE
 
 
@@ -38,15 +39,15 @@ def test_runtime() -> None:
     runtime = create_runtime()
     plugin = runtime.plugins.resolve("state_machines")
     assert plugin is not None
-    assert plugin.commands == (VALIDATE,)
-    assert runtime.registry.resolve("validate") is VALIDATE
+    assert plugin.commands == (VALIDATE, DIAGRAM)
+    assert runtime.commands.resolve("validate") is VALIDATE
     runtime.plugins.register(provider("test"))
     assert create_runtime().plugins.resolve("test") is None
 
 
 def test_capabilities() -> None:
     """Two providers can implement the same capability without ambiguity."""
-    registry = PluginRegistry(Registry())
+    registry = PluginRegistry(CommandRegistry())
     first, second = provider("serial"), provider("simulator")
     registry.register(first, alias="board")
     registry.register(second, alias="simulator")
@@ -69,20 +70,21 @@ def test_provider_conflict(name: str, alias: str | None) -> None:
         runtime.plugins.register(plugin, alias=alias)
     assert runtime.plugins.plugins() == [original]
     assert runtime.plugins.resolve("board") is original
-    assert runtime.registry.commands() == []
+    assert runtime.commands.commands() == []
 
 
 def test_command_conflict() -> None:
     """A late command alias conflict must leave both registries unchanged."""
     runtime = create_runtime()
+    before = runtime.commands.commands()
     first = replace(VALIDATE, provider="serial", name="check", aliases=("c",))
     second = replace(first, name="inspect", aliases=("i", "validate"))
     with pytest.raises(ValueError, match=r"validate.*serial.*state_machines"):
         runtime.plugins.register(replace(provider("serial"), commands=(first, second)), alias="board")
     assert runtime.plugins.resolve("serial") is runtime.plugins.resolve("board") is None
     assert runtime.plugins.providers("device") == []
-    assert runtime.registry.commands() == [VALIDATE]
-    assert runtime.registry.resolve("c") is runtime.registry.resolve("i") is None
+    assert runtime.commands.commands() == before
+    assert runtime.commands.resolve("c") is runtime.commands.resolve("i") is None
 
     runtime.plugins.register(replace(provider("serial"), commands=(first,)), alias="board")
-    assert runtime.registry.resolve("check") is runtime.registry.resolve("c") is first
+    assert runtime.commands.resolve("check") is runtime.commands.resolve("c") is first

@@ -5,6 +5,8 @@ supported_smal_version: ">=0.6.6, <0.7.0"
 
 resources:
   machines: ["machine.smal"]
+  scripts: ["scripts/*.smalscr"]
+  templates: ["templates/**/*.j2"]
 
 settings:
   format: text

@@ -8,9 +8,10 @@ import cmd2
 from pydantic import BaseModel
 
 from smal.plugins import MessagingDevice
+from smal.plugins.bundled.devices import add_operation_args
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.completers import module_completer
-from smal.repl.helpers import get_persistence, parse_key_value, parse_params
+from smal.repl.helpers import get_persistence, parse_params
 
 if TYPE_CHECKING:
     import argparse
@@ -21,15 +22,8 @@ _msg_parser = cmd2.Cmd2ArgumentParser()
 _msg_parser.add_subparsers(title="subcommand", help="subcommand help")
 
 _send_parser = cmd2.Cmd2ArgumentParser()
-_send_parser.add_argument("content", type=str, help="The content of the message to send to the actively connected SMAL device.")
 _send_parser.add_argument("-m", "--module", type=str, completer=module_completer, help="The target module to use for sending the message.")
-_send_parser.add_argument(
-    "-p",
-    "--param",
-    action="append",
-    type=parse_key_value,
-    help="Repeatable key=value pair (e.g., -p key1=value1 -p key2=value2) to pass additional parameters to the send function.",
-)
+add_operation_args(_send_parser, "send")
 
 
 class SendArgs(BaseModel):
@@ -66,6 +60,13 @@ class MsgCmdSet(SMALCmdSet):
             args (argparse.Namespace): The parsed command-line arguments.
 
         """
+        runtime = self._cmd.runtime
+        if args.target is not None or runtime.active_target is not None or runtime.active_connection is None:
+            if args.module is not None:
+                self.parent_app.print_error("Module overrides require a direct module connection.")
+                return
+            self._cmd.dispatch_registered("msg", args)
+            return
         parsed_args = SendArgs.model_validate(vars(args))
         parent_app = self.parent_app
         extra_kwargs = parse_params(parsed_args.param or [])

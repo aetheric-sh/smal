@@ -1,0 +1,7 @@
+{{ machine.name }} ({{ machine.version }})
+{{ machine.description }}
+
+States:
+{% for state in machine.states %}
+- {{ state.name }}
+{% endfor %}

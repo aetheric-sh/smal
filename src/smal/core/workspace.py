@@ -163,13 +163,14 @@ class Workspace(_Section):
 
     @classmethod
     def read_for_startup(cls, path: Path) -> tuple[Workspace, list[str]]:
-        """Isolate malformed plugin and target declarations while keeping core settings strict."""
+        """Isolate malformed plugin, target and command declarations while keeping core settings strict."""
         try:
             data = yaml.load(path.read_text(encoding="utf-8"), Loader=_ManifestLoader)  # noqa: S506 - SafeLoader subclass
             warnings = []
             sections = (
                 ("plugins", TypeAdapter(dict[Name, Extension | InstalledPlugin])),
                 ("targets", TypeAdapter(dict[Name, Target])),
+                ("commands", TypeAdapter(dict[Name, Invocation | Extension])),
             )
             for section, adapter in sections:
                 if not isinstance(data, dict) or not isinstance(data.get(section), dict):

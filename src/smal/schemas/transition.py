@@ -29,6 +29,7 @@ class Transition(BaseModel):
     )
     tgt: Identifier | None = Field(default=None, description="The state to transition into after executing actions in response to receiving evt while in src.")
     tgt_entry_evt: Identifier | None = Field(default=None, description="Event to fire upon entry of tgt state.")
+    _graphable: bool = PrivateAttr(default=True)
     _original_src: Identifier | None = PrivateAttr(default=None)
     _original_tgt: Identifier | None = PrivateAttr(default=None)
 
@@ -65,6 +66,15 @@ class Transition(BaseModel):
 
         """
         return self.tgt is None
+
+    @property
+    def graphable(self) -> bool:
+        """Return whether the transition should appear in the diagram."""
+        return self._graphable
+
+    def set_graphable(self, visible: bool) -> None:
+        """Set diagram visibility without changing the serialized transition."""
+        self._graphable = visible
 
     @property
     def original_src(self) -> str | None:

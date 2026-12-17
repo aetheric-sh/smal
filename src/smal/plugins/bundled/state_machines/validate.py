@@ -6,13 +6,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import cmd2
-import yaml
 from pydantic import BaseModel
 
 from smal.core.command import Command
 from smal.core.render import Diagnostic, Response
 from smal.plugins.bundled.state_machines.templates import JinjaTemplateValidator
-from smal.schemas.machine import Machine
 from smal.utilities.constants import SupportedFileExtensions
 
 if TYPE_CHECKING:
@@ -41,19 +39,17 @@ def parser() -> cmd2.Cmd2ArgumentParser:
     """Build an independent parser for each frontend."""
     result = cmd2.Cmd2ArgumentParser()
     result.add_argument("file", type=Path, completer=cmd2.Cmd.path_complete, help="Machine or template to validate.")
-    result.add_argument("-e", "--enforce-rules", action="store_true", help="Apply configured corrections and rules to the machine.")
+    result.add_argument("-e", "--enforce-rules", action="store_true", help="Also apply personal settings for rules and corrections inherited by the workspace.")
     return result
 
 
-def validate(_runtime: Runtime, args: ValidateArgs) -> Response[Validation]:
+def validate(runtime: Runtime, args: ValidateArgs) -> Response[Validation]:
     """Check the file without changing persisted rule settings."""
-    path = args.file
+    path = runtime.resources.resolve_input(args.file, "machines", "templates")
     diagnostics = ()
     try:
         if SupportedFileExtensions.is_smal_file(path):
-            machine = Machine.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
-            if args.enforce_rules:
-                machine.analyze()
+            runtime.load_machine(path, inherit=args.enforce_rules)
             ok = True
         elif path.suffix.lower() in JinjaTemplateValidator.VALID_EXTENSIONS:
             report = JinjaTemplateValidator(path).validate()

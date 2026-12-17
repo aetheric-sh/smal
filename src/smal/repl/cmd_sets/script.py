@@ -17,7 +17,8 @@ from pydantic import BaseModel
 from smal.repl.cmd_sets.msg import send_message
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.completers import script_completer
-from smal.repl.helpers import echo_table, get_persistence, import_external_fn_from_file, parse_key_value, parse_params
+from smal.core.arguments import parse_key_value
+from smal.repl.helpers import echo_table, get_persistence, import_external_fn_from_file, parse_params
 from smal.schemas.smal_script import SMALScript, SMALScriptCommand
 from smal.utilities import constants as SMALConstants
 
@@ -205,6 +206,7 @@ class ScriptCmdSet(SMALCmdSet):
         """
         parsed_args = LoadArgs.model_validate(vars(args))
         parent_app = self.parent_app
+        parsed_args.filepath = self._cmd.runtime.resources.resolve_input(parsed_args.filepath, "scripts")
         if not parsed_args.filepath.exists():
             parent_app.print_error(f"Script file '{parsed_args.filepath}' does not exist.")
             return
@@ -341,7 +343,11 @@ class ScriptCmdSet(SMALCmdSet):
         parent_app = self.parent_app
         extra_kwargs = parse_params(parsed_args.param or [])
         persistence = get_persistence()
-        script = persistence.scripts.get(parsed_args.script_name)
+        try:
+            script = self._resolve_script(parsed_args.script_name, persistence)
+        except (ValueError, TypeError, OSError) as exc:
+            parent_app.print_error(str(exc))
+            return
         if script is not None:
             if extra_kwargs:
                 parent_app.print_warning("The `-p`/`--param` option is ignored for SMAL (.smalscr) scripts.")
@@ -352,6 +358,14 @@ class ScriptCmdSet(SMALCmdSet):
             self._run_python_script(parsed_args.script_name, python_script_path, parent_app, **extra_kwargs)
             return
         parent_app.print_error(f"No script found with the name '{parsed_args.script_name}'.")
+
+    def _resolve_script(self, name: str, persistence: SMALPersistence) -> SMALScript | None:
+        path = self._cmd.runtime.resources.scripts.get(name)
+        if path is None:
+            return persistence.scripts.get(name)
+        if path.suffix.lower() == ".py":
+            raise ValueError("Review and explicitly load Python scripts with 'script load' before using their cached names.")
+        return SMALScript.from_file(path)
 
     def _run_smal_script(self, script: SMALScript, parent_app: REPLLike) -> None:
         """Run a `.smalscr`-based script by sending each of its commands to the actively connected device.
@@ -411,13 +425,15 @@ class ScriptCmdSet(SMALCmdSet):
         """
         parent_app = self.parent_app
         persistence = get_persistence()
-        if not persistence.scripts and not persistence.python_scripts:
+        resources = self._cmd.runtime.resources.scripts
+        if not persistence.scripts and not persistence.python_scripts and not resources:
             parent_app.print_warning("No scripts found in persistence.")
             return
         script_data = [[script.name, "SMAL"] for script in persistence.scripts.values()]
         script_data += [[name, "Python"] for name in persistence.python_scripts]
+        script_data += [[name, "Workspace"] for name in resources]
         echo_table(
-            "Stored SMAL Scripts",
+            "Available SMAL Scripts",
             ["Name", "Type"],
             sorted(script_data),
             col_metadata={
@@ -437,7 +453,11 @@ class ScriptCmdSet(SMALCmdSet):
         parsed_args = ViewArgs.model_validate(vars(args))
         parent_app = self.parent_app
         persistence = get_persistence()
-        script = persistence.scripts.get(parsed_args.script_name)
+        try:
+            script = self._resolve_script(parsed_args.script_name, persistence)
+        except (ValueError, TypeError, OSError) as exc:
+            parent_app.print_error(str(exc))
+            return
         if script is not None:
             self._view_smal_script(script, parent_app)
             return

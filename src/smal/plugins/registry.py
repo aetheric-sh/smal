@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from smal.plugins.capabilities.device import DEVICE_CAPABILITY, DeviceDriver, validate_driver
 from smal.plugins.contract import Plugin
-from smal.plugins.apis.device import DEVICE_CAPABILITY, DeviceDriver, validate_driver
 
 if TYPE_CHECKING:
-    from smal.core.registry import Registry
+    from smal.core.command_registry import CommandRegistry
     from smal.plugins.contract import Capability
 
 
 class PluginRegistry:
     """Publish validated providers into a shared command namespace."""
 
-    def __init__(self, commands: Registry) -> None:
+    def __init__(self, commands: CommandRegistry) -> None:
         """Bind this registry to the runtime's command registry."""
         self._commands = commands
         self._plugins: dict[str, Plugin] = {}

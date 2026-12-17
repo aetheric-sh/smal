@@ -108,11 +108,10 @@ class HideCompositeToInitialSubstateTransitions(Correction):
 
         """
         for t in machine.transitions:
-            src = machine.get_state(t.src)
-            if not src.is_composite:
+            if t.original_src is None or t.tgt is None:
                 continue
-            tgt = machine.get_state(t.tgt)
-            if tgt.parent_name != src.name and tgt.type == StateType.INITIAL:
+            tgt = machine.get_state(t.original_tgt or t.tgt)
+            if tgt.parent_name != t.original_src or tgt.type != StateType.INITIAL:
                 continue
             logging.debug("CORRECTION: Hiding a composite root to initial substate transition from diagramming...")
             t.set_graphable(False)
@@ -132,11 +131,10 @@ class HideCompositeToRootSimpleStateTransitions(Correction):
 
         """
         for t in machine.transitions:
-            src = machine.get_state(t.src)
-            if not src.is_composite:
+            if t.original_src is None or t.tgt is None:
                 continue
-            tgt = machine.get_state(t.tgt)
-            if tgt.is_substate:
+            tgt = machine.get_state(t.original_tgt or t.tgt)
+            if tgt.is_substate or tgt.type != StateType.SIMPLE:
                 continue
             logging.debug("CORRECTION: Hiding a composite root to root-level simple state transition from diagramming...")
             t.set_graphable(False)

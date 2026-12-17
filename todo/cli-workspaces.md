@@ -53,28 +53,60 @@ One-shot behavior for integration tests in `tests/` follows.
 
 ## 3. Load workspace configuration
 
-See the [workspace concept](workspace-concept.md) and [proposed manifest format](../docs/workspace-manifest.md).
+See the [workspace concept](workspace-concept.md) and [manifest format](../docs/workspace-manifest.md).
 
 - [x] Implement the `*.smalws` manifest parser in `core/workspace.py`. Include workspace identity, supported SMAL versions, plugin and command contributions, and defaults such as the output format.
 - [x] Discover the nearest workspace from the current directory. Support explicit selection with `--workspace PATH` and disabling discovery with `--no-workspace`. Resolve manifest paths relative to the workspace root.
 - [x] Check compatibility before applying settings or loading contributions. Test that incompatible activation fails in both frontends, reports the workspace, running version, and required range, and leaves no partial workspace state.
-- [ ] Automatically discover workspace-defined resources on activation. Verify that machines, scripts, and templates are available without manual registration.
-- [ ] Support workspace enforcement and disabling of validation rules and corrections. Specify how unset policies and `--enforce-rules` interact. Test conflicting personal settings and confirm stored preferences remain unchanged.
+- [x] Automatically discover workspace-defined resources on activation. Verify that machines, scripts, and templates are available without manual registration.
+- [x] Support workspace enforcement and disabling of validation rules and corrections. Specify how unset policies and `--enforce-rules` interact. Test conflicting personal settings and confirm stored preferences remain unchanged.
 - [ ] Keep remembered selections and history in user-local state. Define how workspace defaults and remembered selections apply to plugin-specific state, including the active machine.
 
 ## 4. Load workspace contributions independently
 
 See the [workspace plugin design](workspace-plugins.md) for provider discovery, device capabilities, and target configuration.
 
-- [ ] Register predefined command invocations and executable extensions in both frontends. Check trust before importing executable code. Test a predefined invocation with a missing target and an untrusted extension alongside working commands.
-- [ ] Validate each contribution before publishing its commands. If it is missing, invalid, or fails to load, identify it and explain the failure in a warning. Continue loading the remaining contributions.
+- [x] Register predefined command invocations and executable extensions in both frontends. Check trust before importing executable code. Test a predefined invocation with a missing target and an untrusted extension alongside working commands.
+- [x] Validate each contribution before publishing its commands. If it is missing, invalid, or fails to load, identify it and explain the failure in a warning. Continue loading the remaining contributions.
 - [x] Send one-shot startup warnings to stderr so JSON responses on stdout remain parseable. Return a failure status if the command the user asked to run is unavailable.
 - [x] Verify startup with one working contribution and one broken contribution. Confirm that bundled commands and the working contribution are available in both frontends.
 
 ## 5. Migrate bundled capabilities and finish external plugin installation
 
-- [ ] Register diagramming and codegen as bundled plugins through the same contract. Verify diagram generation through both frontends.
+- [x] Register diagramming in the bundled state machines plugin. Verify diagram generation through both frontends.
+- [ ] Migrate code generation to the bundled plugin contract and verify both frontends.
 - [ ] Exercise the contract with a small external plugin, then implement validation, installation, and persistence in `plugins/install.py`. Apply workspace trust before automatically importing external Python modules and report skipped contributions through the same warning path.
 - [ ] Define how existing target modules and their cmd2 command sets fit into the plugin model. Verify module command dispatch and document workspace setup and plugin loading.
 
 The first milestone is `validate` registered by the bundled state machines plugin and working through both frontends. The second is a workspace that reports a broken contribution while its bundled and working workspace commands remain available.
+
+## 6. Scaffold workspaces and contributions
+
+### 6a. Workspace templates
+
+- [ ] Define a workspace template contract and registry that bundled and future third-party templates can share.
+- [ ] Add template selection to `workspace init`, for example `smal workspace init MyProject --template embedded`.
+- [ ] Provide a `minimal` template that preserves the current manifest-only initialization behavior.
+- [ ] Provide a `state-machine` template with a starter machine and a predefined validation command.
+- [ ] Provide an `embedded` template with a manifest, `machines/machine.smal`, `scripts/`, `templates/`, `plugins/device.py`, `commands/flash.py`, and a README. Demonstrate device connections, messaging, and debugging.
+- [ ] Test generated workspaces in the CLI and REPL. Verify resource discovery, validation, overwrite protection, and explicit trust for generated Python files.
+
+### 6b. Add components to an existing workspace
+
+- [ ] Generate starter files and update the manifest without overwriting existing files or duplicating declarations.
+- [ ] `workspace add plugin my_device` creates and registers a plugin.
+- [ ] `workspace add command flash` creates and registers a Python command extension.
+- [ ] `workspace add machine controller` creates a discoverable machine.
+- [ ] `workspace add script startup` creates a discoverable script.
+
+## 7. Inspect plugins and diagnose workspaces
+
+- [ ] Add `plugins list` to show declared plugins and their availability.
+- [ ] Add `plugins info my_device` to inspect provider metadata, commands, and device capabilities.
+- [ ] Add `workspace doctor` to explain configuration, discovery, and trust issues and suggest fixes.
+
+## 8. Follow-up roadmap in priority order
+
+- [ ] Extend script execution and automation across the CLI and REPL.
+- [ ] Define workspace packaging and distribution.
+- [ ] Add dependency management to the plugin installation work in section 5.

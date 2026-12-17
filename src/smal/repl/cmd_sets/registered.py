@@ -16,8 +16,10 @@ if TYPE_CHECKING:
 
 def _method(runtime: Runtime, command: Command, name: str) -> Callable:
     def dispatch(self: cmd2.CommandSet, args: Namespace) -> None:
+        # Workspace changes may unregister this command set during dispatch.
+        app = self._cmd
         result = command.execute(runtime, args)
-        self._cmd.poutput(result.render(runtime.output_format))
+        app.poutput(result.render(getattr(app, "runtime", runtime).output_format))
 
     dispatch.__name__ = f"do_{name}"
     # cmd2 keys its parser cache by module and qualified name.
@@ -28,5 +30,10 @@ def _method(runtime: Runtime, command: Command, name: str) -> Callable:
 
 def registered_commands(runtime: Runtime) -> cmd2.CommandSet:
     """Build a session-specific command set with one method per command."""
-    methods = {f"do_{name}": _method(runtime, cmd, name) for cmd in runtime.registry.commands() for name in (cmd.name, *cmd.aliases)}
+    methods = {
+        f"do_{name}": _method(runtime, cmd, name)
+        for cmd in runtime.commands.commands()
+        if not (cmd.provider == "devices" and cmd.name in {"connect", "msg", "debug"})
+        for name in (cmd.name, *cmd.aliases)
+    }
     return type("RegisteredCommands", (cmd2.CommandSet,), methods)()

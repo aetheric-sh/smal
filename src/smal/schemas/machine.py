@@ -24,6 +24,7 @@ from smal.schemas.state import State, StateType
 from smal.schemas.transition import ShorthandTransitionMap, Transition
 from smal.utilities import constants as SMALConstants
 from smal.utilities import expressions as SMALExpressions
+from smal.utilities.analysis import MachineChecks
 from smal.utilities.corrections import ALL_CORRECTIONS
 from smal.utilities.rules import ALL_RULES
 from smal.utilities.types import Identifier, SemVer, SMALPrimitive
@@ -630,31 +631,15 @@ class Machine(BaseModel):
         # Add implicit composite state entry edges
         # Precompute least common ancestors
 
-    def analyze(self) -> Self:
-        """Apply corrections, then evaluate rules, according to the user's persistence settings.
-
-        This is deliberately not part of model construction, because it reads the persistence file and may mutate the machine.
-        `from_file` calls it. Anything that builds a Machine directly (`Machine(...)`, `model_validate`, `blank`) must call it explicitly.
-
-        Returns:
-            Self: This machine, to allow chaining.
-
-        """
-        from smal.utilities.persistence import SMALPersistence, get_loading_settings
-
-        # If a persistence file is currently being deserialized, reuse its rules/corrections settings instead of
-        # calling `SMALPersistence.load()` again, which would try to deserialize this very machine and recurse forever.
-        loading_settings = get_loading_settings()
-        if loading_settings is not None:
-            rules_settings, corrections_settings = loading_settings
-        else:
-            persistence = SMALPersistence.load() if SMALPersistence.DEFAULT_PATH.exists() else SMALPersistence()
-            rules_settings, corrections_settings = persistence.rules, persistence.corrections
-        # Apply all corrections before validating
+    def analyze(self, *, checks: MachineChecks | None = None) -> Self:
+        """Apply selected corrections before rules, defaulting to personal preferences."""
+        if checks is None:
+            checks = MachineChecks.resolve()
+        for transition in self.transitions:
+            transition.set_graphable(True)
         for correction in ALL_CORRECTIONS:
-            correction_enabled = corrections_settings.get(correction.name, True)
-            if not correction_enabled:
-                logging.info("Skipping correction '%s' because it is disabled in persistence settings.", correction.name)
+            if correction.name not in checks.corrections:
+                logging.info("Skipping correction '%s' because it is disabled.", correction.name)
                 continue
             logging.info("Applying correction: %s", correction.name)
             correction.pre_application(self)
@@ -665,9 +650,8 @@ class Machine(BaseModel):
         self._build_derived_data()
         # Evaluate all rules to validate
         for rule in ALL_RULES:
-            rule_enabled = rules_settings.get(rule.name, True)
-            if not rule_enabled:
-                logging.info("Skipping rule '%s' because it is disabled in persistence settings.", rule.name)
+            if rule.name not in checks.rules:
+                logging.info("Skipping rule '%s' because it is disabled.", rule.name)
                 continue
             logging.info("Evaluating rule: %s", rule.name)
             rule.pre_evaluation(self)
@@ -711,11 +695,12 @@ class Machine(BaseModel):
         return cls(name=name, version=version, states=states or [State(name="initial", type=StateType.INITIAL)])
 
     @classmethod
-    def from_file(cls, path: str | Path) -> Self:
+    def from_file(cls, path: str | Path, *, checks: MachineChecks | None = None) -> Self:
         """Instantiate a StateMachine/SMALFile from the file at the given path.
 
         Args:
             path (str | Path): The file path to read the state machine definition from. Must have a supported SMAL file extension.
+            checks: Optional selection of checks for this load.
 
         Raises:
             ValueError: If the file does not have a supported SMAL file extension.
@@ -733,7 +718,7 @@ class Machine(BaseModel):
             raise
         yaml_data = path.read_text(encoding="utf-8")
         model_data = yaml.safe_load(yaml_data)
-        return cls.model_validate(model_data).analyze()
+        return cls.model_validate(model_data).analyze(checks=checks)
 
     def get_state(self, name: Identifier) -> State:
         """Get a state by name from this state machine.

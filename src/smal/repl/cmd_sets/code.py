@@ -16,10 +16,11 @@ from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.plugins.bundled.state_machines.templates import JinjaTemplateValidator
 from smal.repl.completers import machine_completer, template_completer
 from smal.repl.helpers import echo_table, get_persistence
-from smal.schemas.machine import Machine
 
 if TYPE_CHECKING:
     import argparse
+
+    from smal.schemas.machine import Machine
 
 _code_parser = cmd2.Cmd2ArgumentParser()
 _code_parser.add_subparsers(title="subcommand", help="subcommand help")
@@ -114,14 +115,24 @@ class CodeCmdSet(SMALCmdSet):
                 return
             machine = parent_app.active_machine
         else:
-            cached_machine = persistence.machines.get(parsed_args.machine)
-            if cached_machine is None:
-                cached_path = persistence.machine_paths.get(parsed_args.machine)
-                if cached_path is None:
-                    parent_app.print_error(f"Specified machine is not cached and no path is known: {parsed_args.machine}")
+            runtime = self._cmd.runtime
+            name = parsed_args.machine
+            try:
+                path = runtime.resources.machine_path(name)
+                cached = persistence.machines.get(name)
+                source = persistence.machine_paths.get(name)
+                if path is not None:
+                    machine = runtime.load_machine(path)
+                elif cached is not None:
+                    machine = runtime.cached_machine(cached, source)
+                elif source is not None:
+                    machine = runtime.load_machine(source)
+                else:
+                    parent_app.print_error(f"Specified machine is not cached and no path is known: {name}")
                     return
-                cached_machine = Machine.from_file(cached_path)
-            machine = cached_machine
+            except Exception as exc:  # noqa: BLE001 - Report load errors without terminating the session.
+                parent_app.print_error(str(exc))
+                return
         if parent_app.origin_command is not None:
             machine.metadata["origin_cmd"] = parent_app.origin_command
         # If the user selected a builtin template
@@ -146,7 +157,7 @@ class CodeCmdSet(SMALCmdSet):
                 parent_app.console.print(f"[red]Failed to generate code from builtin template {parsed_args.template} due to rendering error: {e}[/red]")
         # If the user selected a custom template
         else:
-            custom_template_path = Path(parsed_args.template)
+            custom_template_path = self._cmd.runtime.resources.resolve_input(Path(parsed_args.template), "templates")
             # Validate that the custom template file exists and is readable
             if not custom_template_path.is_file():
                 parent_app.print_error(f"Custom template file not found: {custom_template_path}")

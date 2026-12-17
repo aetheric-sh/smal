@@ -135,6 +135,8 @@ def render_mermaid_diagram(
     internal_text: dict[str, list[str]] = {}
     action_notes: dict[str, list[str]] = {}
     for t in machine.transitions:
+        if not t.graphable:
+            continue
         from_choice = state_types.get(t.src) in {StateType.DECISION, StateType.JUNCTION}
         # Internal activity belongs inside the state box, so it always carries its actions (unless actions are hidden)
         if t.tgt is None or (inline_self_loops and t.tgt == t.src):
@@ -197,7 +199,7 @@ def render_action_table(machine: Machine) -> str:
     """
     rows = []
     for t in machine.transitions:
-        if not t.actions:
+        if not t.graphable or not t.actions:
             continue
         trigger = _transition_label(t, include_actions=False) or "(completion)"
         target = t.tgt or "(internal)"

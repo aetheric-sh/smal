@@ -11,9 +11,9 @@ from rich.markup import escape
 
 from smal.codegen.code_generator import SMALCodeGenerator
 from smal.codegen.templates.builtin_templates import TemplateRegistry
-from smal.plugins import DebugDevice
+from smal.plugins.bundled.devices import add_operation_args
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
-from smal.repl.helpers import echo_table, parse_key_value, parse_params
+from smal.repl.helpers import echo_table, parse_params
 from smal.schemas.debug import SMALDebugEntry, SMALDebugEntryType
 from smal.schemas.machine import Machine
 
@@ -33,13 +33,7 @@ _run_parser.add_argument(
     completer=cmd2.Cmd.path_complete,
     help="Path to the external Python file containing the harvest function.",
 )
-_run_parser.add_argument(
-    "-p",
-    "--param",
-    action="append",
-    type=parse_key_value,
-    help="Repeatable key=value pair (e.g., -p key1=value1 -p key2=value2) to pass additional parameters to the harvest function.",
-)
+add_operation_args(_run_parser, "run")
 
 
 class RunArgs(BaseModel):
@@ -104,6 +98,13 @@ class DebugCmdSet(SMALCmdSet):
             TypeError: If the harvest function does not match the expected signature.
 
         """
+        runtime = self._cmd.runtime
+        if args.target is not None or runtime.active_target is not None or runtime.active_connection is None:
+            if args.module is not None:
+                self.parent_app.print_error("Module overrides require a direct module connection.")
+                return
+            self._cmd.dispatch_registered("debug", args)
+            return
         parsed_args = RunArgs.model_validate(vars(args))
         parent_app = self.parent_app
         if parent_app.active_connection is None or not parent_app.active_connection.is_connected:
@@ -113,15 +114,7 @@ class DebugCmdSet(SMALCmdSet):
             parent_app.print_error("No active machine found. Please load a machine definition first with the `machine load` command.")
             return
         device = parent_app.active_connection.device
-        if parent_app.active_connection.target is not None:
-            if parsed_args.module is not None:
-                parent_app.print_error("Cannot override a workspace target with a module.")
-                return
-            if not isinstance(device, DebugDevice):
-                parent_app.print_error("This target does not support debug harvesting.")
-                return
-            harvest_fn = None
-        elif parsed_args.module is not None:
+        if parsed_args.module is not None:
             # An explicitly-provided module path takes precedence over any already-active module, so `-m` reliably
             # switches modules instead of being silently ignored whenever a module happens to already be active.
             parent_app.set_active_module(parsed_args.module)
@@ -139,10 +132,7 @@ class DebugCmdSet(SMALCmdSet):
         parent_app.console.print(f"[bold blue] Harvesting data from machine '{parent_app.active_machine.name}'...[/bold blue]")
         extra_kwargs: dict[str, Any] = parse_params(parsed_args.param or [])
         try:
-            if harvest_fn is None:
-                raw_data = bytearray(device.harvest(parent_app.active_machine.name, **extra_kwargs))
-            else:
-                raw_data = harvest_fn(parent_app.active_machine.name, device, **extra_kwargs)
+            raw_data = harvest_fn(parent_app.active_machine.name, device, **extra_kwargs)
         except Exception as e:  # noqa: BLE001 - Catching all exceptions to provide user feedback in the REPL.
             parent_app.print_error(f"Error during harvest function execution: {e}")
             return

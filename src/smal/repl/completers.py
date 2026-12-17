@@ -6,7 +6,7 @@ from typing import Any
 
 import cmd2
 
-from smal.repl.cmd_sets.code import TemplateRegistry
+from smal.codegen.templates import TemplateRegistry
 from smal.repl.helpers import get_persistence
 
 
@@ -47,7 +47,8 @@ def machine_completer(cmd: cmd2.Cmd, text: str, line: str, begidx: int, endidx: 
 
     """
     persistence = get_persistence()
-    return cmd2.Completions.from_values([machine_name for machine_name in persistence.machines if machine_name.startswith(text)])
+    names = set(persistence.machines) | set(cmd.runtime.resources.machines)
+    return cmd2.Completions.from_values(sorted(name for name in names if name.startswith(text)))
 
 
 def template_completer(cmd: cmd2.Cmd, text: str, line: str, begidx: int, endidx: int, *args: Any, **kwargs: Any) -> cmd2.Completions:  # noqa: ARG001 - Unused arguments
@@ -66,7 +67,8 @@ def template_completer(cmd: cmd2.Cmd, text: str, line: str, begidx: int, endidx:
         cmd2.Completions: The template names that start with the given text.
 
     """
-    return cmd2.Completions.from_values([tmpl.name for tmpl in TemplateRegistry.list_templates() if tmpl.name.startswith(text)])
+    names = {tmpl.name for tmpl in TemplateRegistry.list_templates()} | set(cmd.runtime.resources.templates)
+    return cmd2.Completions.from_values(sorted(name for name in names if name.startswith(text)))
 
 
 def correction_completer(cmd: cmd2.Cmd, text: str, line: str, begidx: int, endidx: int, *args: Any, **kwargs: Any) -> cmd2.Completions:  # noqa: ARG001 - Unused arguments
@@ -126,5 +128,5 @@ def script_completer(cmd: cmd2.Cmd, text: str, line: str, begidx: int, endidx: i
 
     """
     persistence = get_persistence()
-    all_names = set(persistence.scripts) | set(persistence.python_scripts)
+    all_names = set(persistence.scripts) | set(persistence.python_scripts) | set(cmd.runtime.resources.scripts)
     return cmd2.Completions.from_values([script_name for script_name in all_names if script_name.startswith(text)])

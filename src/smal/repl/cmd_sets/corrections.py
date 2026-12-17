@@ -43,6 +43,13 @@ class DisableArgs(BaseModel):
 class CorrectionsCmdSet(SMALCmdSet):
     """Command set for handling corrections in the SMAL REPL."""
 
+    def _warn_if_overridden(self, name: str) -> None:
+        manifest = self._cmd.runtime.manifest
+        if manifest and any(
+            manifest.settings.corrections.resolve(item.name) != "inherit" for item in ALL_CORRECTIONS if name.lower() == "all" or item.name == name
+        ):
+            self.parent_app.print_warning("Personal settings saved. Workspace policy still takes precedence.")
+
     @cmd2.with_argparser(_corrections_parser)
     def do_corrections(self, args: argparse.Namespace) -> None:
         """Manage SMAL state machine corrections.
@@ -84,6 +91,7 @@ class CorrectionsCmdSet(SMALCmdSet):
             persistence.enable_correction(correction.name, True, write_to_file=False)
             parent_app.print_success(f"Correction '{correction.name}' has been enabled.")
         persistence.save()
+        self._warn_if_overridden(parsed_args.name)
 
     @cmd2.as_subcommand_to("corrections", "disable", _disable_parser, help="Disable 1 or more corrections from being applied.")
     def corrections_disable(self, args: argparse.Namespace) -> None:
@@ -111,6 +119,7 @@ class CorrectionsCmdSet(SMALCmdSet):
             persistence.enable_correction(correction.name, False, write_to_file=False)
             parent_app.print_success(f"Correction '{correction.name}' has been disabled.")
         persistence.save()
+        self._warn_if_overridden(parsed_args.name)
 
     @cmd2.as_subcommand_to(
         "corrections",
@@ -126,16 +135,20 @@ class CorrectionsCmdSet(SMALCmdSet):
 
         """
         persistence = get_persistence()
-        # Persistence should always have all corrections in its corrections dict
-        corrections = [next(c for c in ALL_CORRECTIONS if c.name == correction_name) for correction_name in persistence.corrections]
-        corrections_data = [[c.name, str(persistence.is_correction_enabled(c)), c.description] for c in corrections]
+        manifest = self._cmd.runtime.manifest
+        policy = manifest.settings.corrections if manifest else None
+        corrections_data = [
+            [item.name, str(persistence.corrections.get(item.name, False)), policy.resolve(item.name) if policy else "inherit", item.description]
+            for item in ALL_CORRECTIONS
+        ]
         echo_table(
             "SMAL Corrections",
-            ["Name", "Enabled", "Description"],
+            ["Name", "Personal", "Workspace", "Description"],
             corrections_data,
             col_metadata={
                 "Name": {"style": "cyan"},
-                "Enabled": {"style": "green"},
+                "Personal": {"style": "green"},
+                "Workspace": {"style": "magenta"},
                 "Description": {"style": "yellow"},
             },
         )

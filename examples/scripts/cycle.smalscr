@@ -1,0 +1,5 @@
+name: TurnstileCycle
+cmds:
+  - cmd: coin
+  - cmd: pass
+  - cmd: status
