@@ -9,7 +9,7 @@ from typing import Annotated, Any, ClassVar, Literal
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import Version
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints, TypeAdapter, ValidationError, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, StrictInt, StringConstraints, TypeAdapter, ValidationError, field_validator
 
 from smal.utilities.corrections import ALL_CORRECTIONS
 from smal.utilities.rules import ALL_RULES
@@ -108,6 +108,13 @@ class InstalledPlugin(_Section):
     entry_point: Name
 
 
+class Target(_Section):
+    """Named connection configuration for a workspace device provider."""
+
+    plugin: Name
+    options: dict[str, JsonValue] = Field(default_factory=dict)
+
+
 class Invocation(_Section):
     """Predefined command with literal argument tokens."""
 
@@ -140,6 +147,7 @@ class Workspace(_Section):
     resources: Resources = Field(default_factory=Resources)
     settings: Settings = Field(default_factory=Settings)
     plugins: dict[Name, Extension | InstalledPlugin] = Field(default_factory=dict)
+    targets: dict[Name, Target] = Field(default_factory=dict)
     commands: dict[Name, Invocation | Extension] = Field(default_factory=dict)
 
     @field_validator("supported_smal_version")
@@ -155,24 +163,30 @@ class Workspace(_Section):
 
     @classmethod
     def read_for_startup(cls, path: Path) -> tuple[Workspace, list[str]]:
-        """Isolate malformed plugin declarations while keeping core settings strict."""
+        """Isolate malformed plugin and target declarations while keeping core settings strict."""
         try:
             data = yaml.load(path.read_text(encoding="utf-8"), Loader=_ManifestLoader)  # noqa: S506 - SafeLoader subclass
             warnings = []
-            if isinstance(data, dict) and isinstance(data.get("plugins"), dict):
-                adapter = TypeAdapter(dict[Name, Extension | InstalledPlugin])
+            sections = (
+                ("plugins", TypeAdapter(dict[Name, Extension | InstalledPlugin])),
+                ("targets", TypeAdapter(dict[Name, Target])),
+            )
+            for section, adapter in sections:
+                if not isinstance(data, dict) or not isinstance(data.get(section), dict):
+                    continue
+                kind = section[:-1].capitalize()
                 valid = {}
-                for alias, declaration in data["plugins"].items():
+                for alias, declaration in data[section].items():
                     try:
                         entry = adapter.validate_python({alias: declaration})
                     except ValidationError as exc:
-                        warnings.append(f"Plugin {alias!r}: {exc}")
+                        warnings.append(f"{kind} {alias!r}: {exc}")
                         continue
                     if valid.keys() & entry.keys():
-                        warnings.append(f"Duplicate plugin alias {alias!r}")
+                        warnings.append(f"Duplicate {kind} alias {alias!r}")
                         continue
                     valid.update(entry)
-                data["plugins"] = valid
+                data[section] = valid
             return cls.model_validate(data, by_alias=True, by_name=False), warnings
         except (ValueError, yaml.YAMLError) as exc:
             raise ValueError(f"{path}: {exc}") from exc

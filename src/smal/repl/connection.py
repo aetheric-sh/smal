@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import cmd2
 
-from smal.plugins.device import ConnectedDevice
+from smal.plugins.apis.device import ConnectedDevice
 from smal.repl.repl_like import REPLLike  # noqa: TC001 - Pydantic requires this at runtime for type checking
 from smal.repl.target_module import TargetModule  # noqa: TC001 - Pydantic requires this at runtime for type checking
 
@@ -23,6 +23,7 @@ class DeviceConnection:
 
     name: str = _DEFAULT_NAME
     device: ConnectedDevice | None = None
+    target: str | None = None
 
     @classmethod
     def create(cls, parent_app: REPLLike, target_module: TargetModule | None, fn_module_path: Path | None, **kwargs: Any) -> DeviceConnection | None:

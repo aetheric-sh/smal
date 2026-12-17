@@ -53,7 +53,9 @@ if TYPE_CHECKING:
     from smal.schemas.state_machine import StateMachine
 
 _connect_parser = cmd2.Cmd2ArgumentParser()
-_connect_parser.add_argument(
+_source = _connect_parser.add_mutually_exclusive_group()
+_source.add_argument("target", nargs="?", help="Workspace target name.")
+_source.add_argument(
     "-m",
     "--module",
     type=Path,
@@ -72,6 +74,7 @@ _connect_parser.add_argument(
 class ConnectArgs(BaseModel):
     """Model describing the arguments to the connect command."""
 
+    target: str | None = None
     module: Path | None = None
     param: list[tuple[str, Any]] | None = None
 
@@ -175,6 +178,8 @@ class SMALREPL(cmd2.Cmd):
         Unlike `do_exit`/`do_EOF`, this hook runs no matter which command (or exception) ended the loop, so
         it's the one place that reliably closes the log file handle before the process exits.
         """
+        if self._active_connection is not None and self._active_connection.is_connected:
+            self._disconnect_from_device()
         self._logger.close()
         super().postloop()
 
@@ -249,6 +254,16 @@ class SMALREPL(cmd2.Cmd):
         reset_persistence_cache()
         self.console.print(f"[bold green]Removed application data directory: {app_dir}[/bold green]")
 
+    def do_targets(self, args: cmd2.Statement) -> None:
+        """List available workspace targets and their providers."""
+        if args.strip() not in ("", "list"):
+            self.print_error("Usage: targets list")
+            return
+        if not self.runtime.targets:
+            self.poutput("No workspace targets available.")
+        for name, target in self.runtime.targets.items():
+            self.poutput(f"{name} ({target.plugin})")
+
     @cmd2.with_argparser(_connect_parser)
     def do_connect(self, args: argparse.Namespace) -> None:
         """Connect to an arbitrary device.
@@ -269,6 +284,19 @@ class SMALREPL(cmd2.Cmd):
             self.print_error(f"Failed to process connection arguments: {e}")
             return
         try:
+            if parsed_args.target is not None:
+                target = self.runtime.targets.get(parsed_args.target)
+                if target is None:
+                    self.print_error(f"Workspace target {parsed_args.target!r} is unavailable.")
+                    return
+                device = target.connect(**extra_kwargs)
+                try:
+                    self._active_connection = DeviceConnection(name=device.get_name(), device=device, target=parsed_args.target)
+                except Exception:
+                    device.disconnect()
+                    raise
+                self.print_success(f"Connected to device: {self._active_connection.name}")
+                return
             module = args.module or (self._active_module.filepath if self._active_module else None)
             self.console.print(f"[bold blue]Attempting connection to device using module {module}...[/bold blue]")
             self._active_connection = DeviceConnection.create(self, self._active_module, args.module, **extra_kwargs)

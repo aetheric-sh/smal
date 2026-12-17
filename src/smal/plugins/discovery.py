@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from smal.core.workspace import Extension, InstalledPlugin
 from smal.plugins.contract import Plugin
+from smal.plugins.legacy import legacy_plugin
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -85,7 +86,8 @@ def _load_file(path: Path, registry: PluginRegistry, alias: str) -> None:
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
-        _publish(module.get_plugin(), registry, alias)
+        plugin = module.get_plugin() if hasattr(module, "get_plugin") else legacy_plugin(module, alias)
+        _publish(plugin, registry, alias)
     except BaseException:
         sys.modules.pop(name, None)
         raise
@@ -112,11 +114,14 @@ def load_plugins(
     *,
     trusted_files: frozenset[Path] = frozenset(),
     trusted_entry_points: frozenset[str] = frozenset(),
-) -> None:
-    """Load and register approved providers, keeping startup output off stdout."""
+) -> set[str]:
+    """Return only successfully loaded workspace aliases so targets cannot bind by accident."""
+    loaded: set[str] = set()
     for candidate in candidates:
         try:
             with redirect_stdout(sys.stderr):
                 _register(candidate, registry, trusted_files, trusted_entry_points)
+            loaded.add(candidate.alias)
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - Contain provider import and factory failures.
             warnings.append(f"Plugin {candidate.alias!r} ({candidate.source}): {type(exc).__name__}: {exc}")
+    return loaded

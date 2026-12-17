@@ -20,7 +20,7 @@ HEADER = 'schema: 1\nname: Test\nsupported_smal_version: ">=0"\n'
 PROVIDER = """
 from dataclasses import replace
 from smal.plugins import Plugin, PluginMetadata
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 print("provider imported")
 
 def get_plugin():

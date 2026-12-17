@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from smal.plugins.contract import Plugin
-from smal.plugins.device import DEVICE_CAPABILITY, DeviceDriver, validate_driver
+from smal.plugins.apis.device import DEVICE_CAPABILITY, DeviceDriver, validate_driver
 
 if TYPE_CHECKING:
     from smal.core.registry import Registry

@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from smal.plugins import PLUGIN_API_VERSION, Plugin, PluginFactory, PluginMetadata
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 
 
 class Simulator:

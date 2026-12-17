@@ -11,6 +11,7 @@ from rich.markup import escape
 
 from smal.codegen.code_generator import SMALCodeGenerator
 from smal.codegen.templates.builtin_templates import TemplateRegistry
+from smal.plugins import DebugDevice
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.helpers import echo_table, parse_key_value, parse_params
 from smal.schemas.debug import SMALDebugEntry, SMALDebugEntryType
@@ -105,13 +106,22 @@ class DebugCmdSet(SMALCmdSet):
         """
         parsed_args = RunArgs.model_validate(vars(args))
         parent_app = self.parent_app
-        if parent_app.active_connection is None:
+        if parent_app.active_connection is None or not parent_app.active_connection.is_connected:
             parent_app.print_error("No active connection found. Please connect to a device first with the `connect` command.")
             return
         if parent_app.active_machine is None:
             parent_app.print_error("No active machine found. Please load a machine definition first with the `machine load` command.")
             return
-        if parsed_args.module is not None:
+        device = parent_app.active_connection.device
+        if parent_app.active_connection.target is not None:
+            if parsed_args.module is not None:
+                parent_app.print_error("Cannot override a workspace target with a module.")
+                return
+            if not isinstance(device, DebugDevice):
+                parent_app.print_error("This target does not support debug harvesting.")
+                return
+            harvest_fn = None
+        elif parsed_args.module is not None:
             # An explicitly-provided module path takes precedence over any already-active module, so `-m` reliably
             # switches modules instead of being silently ignored whenever a module happens to already be active.
             parent_app.set_active_module(parsed_args.module)
@@ -129,7 +139,10 @@ class DebugCmdSet(SMALCmdSet):
         parent_app.console.print(f"[bold blue] Harvesting data from machine '{parent_app.active_machine.name}'...[/bold blue]")
         extra_kwargs: dict[str, Any] = parse_params(parsed_args.param or [])
         try:
-            raw_data = harvest_fn(parent_app.active_machine.name, parent_app.active_connection.device, **extra_kwargs)
+            if harvest_fn is None:
+                raw_data = bytearray(device.harvest(parent_app.active_machine.name, **extra_kwargs))
+            else:
+                raw_data = harvest_fn(parent_app.active_machine.name, device, **extra_kwargs)
         except Exception as e:  # noqa: BLE001 - Catching all exceptions to provide user feedback in the REPL.
             parent_app.print_error(f"Error during harvest function execution: {e}")
             return

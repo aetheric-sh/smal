@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import cmd2
 from pydantic import BaseModel
 
+from smal.plugins import MessagingDevice
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.completers import module_completer
 from smal.repl.helpers import get_persistence, parse_key_value, parse_params
@@ -86,9 +87,22 @@ def send_message(parent_app: REPLLike, content: str, module: str | None = None, 
         Any: The response from the device after sending the message, if any.
 
     """
-    if parent_app.active_connection is None:
+    if parent_app.active_connection is None or not parent_app.active_connection.is_connected:
         parent_app.print_error("No active connection found. Please connect to a device first using the `connect` command.")
         return None
+    if parent_app.active_connection.target is not None:
+        device = parent_app.active_connection.device
+        if module is not None:
+            parent_app.print_error("Cannot override a workspace target with a module.")
+            return None
+        if not isinstance(device, MessagingDevice):
+            parent_app.print_error("This target does not support messaging.")
+            return None
+        try:
+            return device.send(content, **extra_kwargs)
+        except Exception as exc:  # noqa: BLE001 - Report device errors without ending the session.
+            parent_app.print_error(f"Failed to send message: {exc}")
+            return None
     if module is not None:
         module_path = get_persistence().modules.get(module)
         if module_path is None:

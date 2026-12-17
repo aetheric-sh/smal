@@ -14,7 +14,7 @@ import cmd2
 import pytest
 
 from smal.core.context import Runtime, create_runtime
-from smal.plugins.state_machines.validate import VALIDATE, ValidateArgs, validate
+from smal.plugins.bundled.state_machines.validate import VALIDATE, ValidateArgs, validate
 from smal.repl.cmd_sets.registered import registered_commands
 
 MACHINE = "machine: Test\nversion: 1.0.0\nstates: [{name: Start, type: initial}]\n"
@@ -151,7 +151,7 @@ def test_session_settings_and_alias(tmp_path: Path) -> None:
     script = """
 from dataclasses import replace
 from smal.core.context import create_runtime
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 from smal.repl.helpers import get_persistence
 from smal.repl.repl_main import SMALREPL
 

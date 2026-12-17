@@ -3,7 +3,7 @@
 from importlib.metadata import version
 
 from smal.plugins import Plugin, PluginMetadata
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 
 
 def get_plugin() -> Plugin:

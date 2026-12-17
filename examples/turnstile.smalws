@@ -18,3 +18,13 @@ commands:
   check:
     run: validate
     args: ["machine.smal"]
+
+plugins:
+  controller:
+    path: turnstile_driver.py
+
+targets:
+  bench:
+    plugin: controller
+    options:
+      gate: NorthGate

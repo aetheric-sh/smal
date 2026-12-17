@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from smal.core.command import Command
 from smal.core.render import Diagnostic, Response
-from smal.plugins.state_machines.templates import JinjaTemplateValidator
+from smal.plugins.bundled.state_machines.templates import JinjaTemplateValidator
 from smal.schemas.machine import Machine
 from smal.utilities.constants import SupportedFileExtensions
 

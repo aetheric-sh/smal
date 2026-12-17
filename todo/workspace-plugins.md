@@ -1,6 +1,6 @@
 # Workspace plugin design
 
-The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. The [device protocols](../src/smal/plugins/device.py) are implemented. Workspace target declarations and device command integration remain proposals.
+The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. The [device protocols](../src/smal/plugins/apis/device.py) are implemented. The REPL supports [workspace targets](../docs/workspace-manifest.md#device-targets).
 
 ## Authoring a plugin
 
@@ -8,7 +8,7 @@ Export a zero-argument `get_plugin` function matching `smal.plugins.PluginFactor
 
 ```python
 from smal.plugins import Plugin, PluginMetadata
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 
 
 def get_plugin() -> Plugin:
@@ -33,7 +33,7 @@ Each runtime has a plugin registry bound to its command registry. `Runtime()` st
 
 ```python
 from smal.core.context import Runtime
-from smal.plugins.state_machines import get_plugin
+from smal.plugins.bundled.state_machines import get_plugin
 
 runtime = Runtime()
 plugin = get_plugin()
@@ -80,7 +80,7 @@ targets:
       baudrate: 115200
 ```
 
-The existing manifest supports the `plugins` path declaration. Add `targets` as a mapping of names to provider references and options. The plugin supplies a Pydantic model for its options. Validate each target separately so a typo in `spare` leaves `bench` usable. Keep credentials outside the manifest.
+The manifest supports both local and installed providers. Use `targets` as a mapping of names to provider references and options. The plugin supplies a Pydantic model for its options. Validate each target separately so a typo in `spare` leaves `bench` usable. Keep credentials outside the manifest.
 
 Use `entry_point: acme.board` in place of `path`. Resolve it from the Python environment's `smal.plugins` entry point group. Require exactly one matching provider. Installation remains a separate operation.
 
@@ -129,7 +129,7 @@ finally:
 
 The driver defines its own option names and types. `connect_device` runs Pydantic validation before calling the driver. A connection can implement either optional protocol, both, or neither. See the [simulated driver tests](../src/smal/tests/test_device.py) for complete examples.
 
-The first adapter can wrap the current `ConnectedDevice` and delegate to the legacy module's `send_msg(device, content)` and `harvest(name, device)` functions. Existing target modules require `harvest`. New providers may omit it. Keep legacy `CMD_SETS` in the REPL adapter during migration. New commands use the shared `Command` contract.
+The [legacy adapter](../src/smal/plugins/legacy.py) wraps the current `ConnectedDevice` and delegates to the legacy module's `send_msg(device, content)` and `harvest(name, device)` functions. Existing target modules require `harvest`. New providers may omit it. Keep legacy `CMD_SETS` in the REPL adapter during migration. New commands use the shared `Command` contract.
 
 ## Session behavior
 
@@ -143,9 +143,9 @@ The first adapter can wrap the current `ConnectedDevice` and delegate to the leg
 - [x] Define the plugin descriptor, metadata, factory, and base capability protocol.
 - [x] Register providers and their commands together per runtime.
 - [x] Define device protocols.
-- [ ] Adapt one legacy target and implement an in-memory loopback driver. Exercise the same command against both.
+- [x] Adapt one legacy target and implement an in-memory loopback driver. Exercise the same command against both.
 - [x] Add local provider discovery, per-invocation trust checks, and isolated registration before frontend dispatch.
-- [ ] Add manifest targets.
-- [ ] Test two targets sharing a provider, one invalid target, an untrusted file with an import side effect, an API mismatch, and a command collision. Verify no connection opens during activation.
+- [x] Add manifest targets.
+- [x] Test two targets sharing a provider, one invalid target, an untrusted file with an import side effect, an API mismatch, and a command collision. Verify no connection opens during activation.
 - [ ] Verify REPL connection reuse, unsupported operations, and one-shot cleanup on success and failure.
 - [x] Add installed entry points in the `smal.plugins` group.

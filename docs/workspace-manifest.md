@@ -27,7 +27,7 @@ assert Workspace.from_yaml(text) == workspace
 
 Use `Workspace(schema_version=1, name="Demo", supported_smal_version=">=0.6.6")` to construct a minimal manifest. The Python field `schema_version` maps to the YAML key `schema`. Serialization omits default values and preserves the model's meaning. YAML comments and formatting are lost.
 
-Reading checks the structure, version expression syntax, relative paths, and validation policy names. It does not compare the installed version, discover files, or import project code. A malformed entry fails strict model validation. Startup uses `Workspace.read_for_startup()` to report individual invalid plugin entries and continue with valid providers.
+Reading checks the structure, version expression syntax, relative paths, and validation policy names. It does not compare the installed version, discover files, or import project code. A malformed entry fails strict model validation. Startup uses `Workspace.read_for_startup()` to report individual invalid plugin and target entries and continue with valid providers.
 
 ## Selecting and checking a workspace
 
@@ -41,7 +41,7 @@ Read a single YAML mapping with unique keys. Reject unknown top-level keys, unsu
 | `name` | Required nonempty string for display. Scope user-local selections by canonical manifest path so equally named projects stay separate. |
 | `description` | Optional string describing the project. |
 | `supported_smal_version` | Required quoted version requirement. All comparisons must match the running SMAL version. |
-| `resources`, `settings`, `plugins`, `commands` | Optional mappings described below. Omission is equivalent to an empty mapping. |
+| `resources`, `settings`, `plugins`, `targets`, `commands` | Optional mappings described below. Omission is equivalent to an empty mapping. |
 
 For the example above, 0.6.6 passes and 0.7.0 fails. An incompatible version fails activation as a whole. A one-shot invocation exits nonzero before dispatch. A running REPL retains its previous context. Never silently fall back to another workspace.
 
@@ -120,7 +120,7 @@ plugins:
 
 Each workspace alias identifies one source. A local `path` must resolve to a Python file within the workspace, including after following symlinks. An `entry_point` must match exactly one installed factory in the `smal.plugins` group. SMAL does not install dependencies or scan undeclared Python files.
 
-Local modules export `get_plugin()`. Installed packages can expose the same factory using the following entry in their own `pyproject.toml`.
+Local modules export `get_plugin()` or the legacy device hooks described below. Installed packages can expose the same factory using the following entry in their own `pyproject.toml`.
 
 ```toml
 [project.entry-points."smal.plugins"]
@@ -138,6 +138,39 @@ smal --trust-plugin extensions/firmware.py repl
 ```
 
 The first declaration of a source wins. Failed or skipped providers produce warnings on stderr. The [plugin contract](../todo/workspace-plugins.md) describes factory results, capabilities and command registration.
+
+## Device targets
+
+A target names a connection configuration. Its `plugin` must reference a successfully loaded alias declared under `plugins`. Each driver validates its own `options`. SMAL warns about unavailable targets and keeps the other targets usable. Activation never calls `connect`.
+
+```yaml
+plugins:
+  board:
+    path: extensions/board.py
+targets:
+  bench:
+    plugin: board
+    options: {port: /dev/ttyUSB0, baudrate: 115200}
+  spare:
+    plugin: board
+    options: {port: /dev/ttyUSB1, baudrate: 115200}
+```
+
+After reviewing the driver, start `smal --trust-plugin extensions/board.py repl`. Use the following REPL commands to list targets, open one, inspect the connection, and send a message if the device supports messaging.
+
+```text
+targets list
+connect bench
+cinfo
+msg send status
+disconnect
+connect spare -p baudrate=9600
+disconnect
+```
+
+A `-p` override applies to one connection. Disconnect before switching targets. With a machine loaded, `debug run` uses the connected device's optional harvesting API. An explicit module override cannot replace a workspace target's hooks during a session.
+
+A trusted local module without `get_plugin()` can supply legacy `connect(**options)` and `harvest(machine, device, **kwargs)` functions and optionally `send_msg(device, content, **kwargs)`. The adapter passes the original device to these hooks. Legacy options are forwarded as keyword arguments and checked by the module at connection time. Existing `connect -m FILE` and REPL-specific `CMD_SETS` remain available through the legacy module workflow.
 
 ## Proposed standalone workspace commands
 

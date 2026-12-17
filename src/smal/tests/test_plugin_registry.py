@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from smal.core.context import Runtime, create_runtime
 from smal.core.registry import Registry
 from smal.plugins import Plugin, PluginMetadata, PluginRegistry
-from smal.plugins.state_machines.validate import VALIDATE
+from smal.plugins.bundled.state_machines.validate import VALIDATE
 
 
 class Options(BaseModel):
