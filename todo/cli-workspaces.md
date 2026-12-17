@@ -64,6 +64,8 @@ See the [workspace concept](workspace-concept.md) and [proposed manifest format]
 
 ## 4. Load workspace contributions independently
 
+See the [workspace plugin design](workspace-plugins.md) for provider discovery, device capabilities, and target configuration.
+
 - [ ] Register predefined command invocations and executable extensions in both frontends. Check trust before importing executable code. Test a predefined invocation with a missing target and an untrusted extension alongside working commands.
 - [ ] Validate each contribution before publishing its commands. If it is missing, invalid, or fails to load, identify it and explain the failure in a warning. Continue loading the remaining contributions.
 - [ ] Send one-shot startup warnings to stderr so JSON responses on stdout remain parseable. Return a failure status if the command the user asked to run is unavailable.
