@@ -14,4 +14,3 @@ from .msg import MsgCmdSet
 from .persistence import PersistenceCmdSet
 from .rules import RulesCmdSet
 from .script import ScriptCmdSet
-from .validate import ValidateCmdSet

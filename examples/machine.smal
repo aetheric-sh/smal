@@ -1,0 +1,26 @@
+machine: Turnstile
+version: 1.0.0
+description: A coin unlocks the turnstile for one person to pass.
+
+states:
+  - name: Start
+    type: initial
+  - name: Locked
+  - name: Unlocked
+
+events:
+  - name: CoinInserted
+  - name: PersonPassed
+
+transitions:
+  # Enter Locked automatically at startup.
+  - src: Start
+    tgt: Locked
+
+  - src: Locked
+    evt: CoinInserted
+    tgt: Unlocked
+
+  - src: Unlocked
+    evt: PersonPassed
+    tgt: Locked

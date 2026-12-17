@@ -1,13 +1,34 @@
-"""Registry of SMAL commands."""
+"""Runtime-local command lookup."""
 
 from __future__ import annotations
 
-# TODO: This module should define a registry of SMAL commands. It should also handle the registration of new commands and the retrieval of existing commands.
+from typing import TYPE_CHECKING
 
-# TODO: Registered commands should be able to be retrieved by name, and the registry should be able to list all registered commands.
+if TYPE_CHECKING:
+    from smal.core.command import Command
 
-# TODO: All registered commands should be uniformly accessible from both the CLI and the REPL interfaces.
 
-# TODO: The registry should also be able to handle command aliases, and the retrieval of commands by alias.
+class Registry:
+    """Keep canonical names and aliases in a single namespace."""
 
-# TODO: Ideally, the registry should leverage existing Python builtin handling of the above (for example, by using cmd2, etc.) to avoid reinventing the wheel.
+    def __init__(self) -> None:
+        """Start with no commands."""
+        self._names: dict[str, Command] = {}
+
+    def register(self, command: Command) -> None:
+        """Check all names before publishing any of them."""
+        names = (command.name, *command.aliases)
+        if len(set(names)) != len(names):
+            raise ValueError(f"{command.provider} repeats a name in {names}")
+        for name in names:
+            if existing := self.resolve(name):
+                raise ValueError(f"{name!r} from {command.provider} already registered by {existing.provider}")
+        self._names.update(dict.fromkeys(names, command))
+
+    def resolve(self, name: str) -> Command | None:
+        """Look up either spelling."""
+        return self._names.get(name)
+
+    def commands(self) -> list[Command]:
+        """List each command once in registration order."""
+        return [cmd for name, cmd in self._names.items() if name == cmd.name]

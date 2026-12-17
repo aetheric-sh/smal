@@ -29,6 +29,20 @@ SMAL is built for embedded systems, audio devices, wearables, robotics, and any 
 
 SMAL also ships an interactive REPL CLI (`smal`) for working with your state machines directly from the terminal — load and validate `.smal` files, generate code and diagrams on demand, and connect to a live device to send messages and run scripted command sequences against it.
 
+## Running commands
+
+Start an interactive session with `smal` or `smal repl`. Use `help` to list commands and `help validate` for validation options. You can also run validation directly from the shell.
+
+```sh
+smal validate "my machine.smal"
+smal validate --enforce-rules machine.smal
+smal --format json validate template.j2
+```
+
+Machine validation checks the schema by default. Add `-e` or `--enforce-rules` to apply configured corrections and evaluate enabled rules in memory. Validation leaves the input file and rule settings unchanged.
+
+Place `--format text` (the default) or `--format json` before the command. One-shot JSON validation writes one object with `ok`, `data`, and `diagnostics` to stdout. The exit status is 0 for success or help, 1 for validation or file errors, and 2 for usage errors. Usage errors go to stderr. Other commands remain available in the REPL.
+
 # ✨ Features
 
 ### 🧩 YAML-based DSL  

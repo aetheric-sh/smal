@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-smal = "smal.repl.repl_main:main"
+smal = "smal.cli:main"
 
 [dependency-groups]
 build = [

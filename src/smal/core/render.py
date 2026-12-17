@@ -1,9 +1,38 @@
-"""Command response formatting/rendering for SMAL commands."""
+"""Terminal-independent command results."""
 
 from __future__ import annotations
 
-# TODO: SMAL commands should be able to be rendered in different formats (e.g. plaintext stdout, structured data (json), etc.)
+from typing import Generic, Literal, TypeVar
 
-# TODO: This module defines the raw definition of a SMAL command response. It also handles the rendering of that raw response to the desired output format.
+from pydantic import BaseModel
 
-# TODO: The default output format should be plaintext stdout.
+Output = TypeVar("Output", bound=BaseModel)
+Format = Literal["text", "json"]
+
+
+class Diagnostic(BaseModel):
+    """One finding, optionally located in the input."""
+
+    message: str
+    severity: Literal["error", "warning", "info"] = "error"
+    code: str | None = None
+    location: tuple[int, int] | None = None
+
+    def text(self) -> str:
+        """Format a single diagnostic."""
+        where = f"{self.location[0]}:{self.location[1]} " if self.location else ""
+        return f"{where}{self.severity}{' ' + self.code if self.code else ''}: {self.message}"
+
+
+class Response(BaseModel, Generic[Output]):
+    """Structured result shared by the CLI and REPL."""
+
+    ok: bool
+    data: Output
+    diagnostics: tuple[Diagnostic, ...] = ()
+
+    def render(self, output_format: Format) -> str:
+        """Use the output model's string representation for the text summary."""
+        if output_format == "json":
+            return self.model_dump_json()
+        return "\n".join([str(self.data), *(item.text() for item in self.diagnostics)])

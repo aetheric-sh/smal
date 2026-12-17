@@ -13,6 +13,8 @@ import cmd2
 from pydantic import BaseModel
 from rich.console import Console
 
+from smal.core.context import Runtime, create_runtime
+from smal.repl.cmd_sets.registered import registered_commands
 from smal.repl.cmd_sets import (
     AliasCmdSet,
     CodeCmdSet,
@@ -26,7 +28,6 @@ from smal.repl.cmd_sets import (
     PersistenceCmdSet,
     RulesCmdSet,
     ScriptCmdSet,
-    ValidateCmdSet,
 )
 from smal.repl.cmd_sets.smal_cmd_set import SMALCmdSet
 from smal.repl.connection import DeviceConnection
@@ -121,11 +122,20 @@ class SMALREPL(cmd2.Cmd):
     prompt = f"{SMALConstants.REPL_NAME}> "
     intro = f"Welcome to the {SMALConstants.APP_NAME_FULL} REPL. Type ? to list commands."
 
-    def __init__(self, *args: Any, module_metadata: dict[str, Any] | None = None, module_load_on_init: str | Path | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        runtime: Runtime | None = None,
+        module_metadata: dict[str, Any] | None = None,
+        module_load_on_init: str | Path | None = None,
+        **kwargs: Any,
+    ) -> None:
         """Initialize the SMAL REPL."""
         # Persist command history across sessions alongside the rest of SMAL's app data, so it survives restarts
         # (and is cleared along with everything else by the `clean` command). Callers may override this.
         kwargs.setdefault("persistent_history_file", str(SMALPersistence.DEFAULT_PATH.parent / "history.dat"))
+        kwargs.setdefault("allow_cli_args", False)
+        self.runtime = runtime or create_runtime()
         super().__init__(*args, **kwargs)
         # Restore aliases persisted by a previous session's `alias save` so they're immediately usable.
         for name, tokens in get_persistence().aliases.items():
@@ -150,7 +160,7 @@ class SMALREPL(cmd2.Cmd):
         self.register_command_set(PersistenceCmdSet())
         self.register_command_set(RulesCmdSet())
         self.register_command_set(ScriptCmdSet())
-        self.register_command_set(ValidateCmdSet())
+        self.register_command_set(registered_commands(self.runtime))
         if module_load_on_init is not None:
             self.set_active_module(module_load_on_init)
         self._update_prompt()
