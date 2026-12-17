@@ -9,7 +9,7 @@ from typing import Annotated, Any, ClassVar, Literal
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import Version
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints, TypeAdapter, ValidationError, field_validator
 
 from smal.utilities.corrections import ALL_CORRECTIONS
 from smal.utilities.rules import ALL_RULES
@@ -102,6 +102,12 @@ class Extension(_Section):
     path: ResourcePath
 
 
+class InstalledPlugin(_Section):
+    """An installed factory in the smal.plugins entry point group."""
+
+    entry_point: Name
+
+
 class Invocation(_Section):
     """Predefined command with literal argument tokens."""
 
@@ -133,7 +139,7 @@ class Workspace(_Section):
     supported_smal_version: Name
     resources: Resources = Field(default_factory=Resources)
     settings: Settings = Field(default_factory=Settings)
-    plugins: dict[Name, Extension] = Field(default_factory=dict)
+    plugins: dict[Name, Extension | InstalledPlugin] = Field(default_factory=dict)
     commands: dict[Name, Invocation | Extension] = Field(default_factory=dict)
 
     @field_validator("supported_smal_version")
@@ -146,6 +152,30 @@ class Workspace(_Section):
         """Check a single SMAL release, requiring explicit opt-in to prereleases."""
         spec = _smal_specifiers(self.supported_smal_version)
         return spec.contains(Version(version), prereleases=bool(spec.prereleases))
+
+    @classmethod
+    def read_for_startup(cls, path: Path) -> tuple[Workspace, list[str]]:
+        """Isolate malformed plugin declarations while keeping core settings strict."""
+        try:
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=_ManifestLoader)  # noqa: S506 - SafeLoader subclass
+            warnings = []
+            if isinstance(data, dict) and isinstance(data.get("plugins"), dict):
+                adapter = TypeAdapter(dict[Name, Extension | InstalledPlugin])
+                valid = {}
+                for alias, declaration in data["plugins"].items():
+                    try:
+                        entry = adapter.validate_python({alias: declaration})
+                    except ValidationError as exc:
+                        warnings.append(f"Plugin {alias!r}: {exc}")
+                        continue
+                    if valid.keys() & entry.keys():
+                        warnings.append(f"Duplicate plugin alias {alias!r}")
+                        continue
+                    valid.update(entry)
+                data["plugins"] = valid
+            return cls.model_validate(data, by_alias=True, by_name=False), warnings
+        except (ValueError, yaml.YAMLError) as exc:
+            raise ValueError(f"{path}: {exc}") from exc
 
     @classmethod
     def from_yaml(cls, text: str) -> Workspace:
@@ -172,3 +202,22 @@ class Workspace(_Section):
     def to_file(self, path: str | Path) -> None:
         """Write a UTF-8 YAML manifest."""
         Path(path).write_text(self.to_yaml(), encoding="utf-8")
+
+
+def find_workspace(selection: Path | None = None) -> Path | None:
+    """Select a manifest explicitly or locate the nearest enclosing workspace."""
+    if selection is not None:
+        if selection.is_file() and selection.suffix == ".smalws":
+            return selection.resolve()
+        if not selection.is_dir():
+            raise ValueError(f"Expected a workspace directory or .smalws file: {selection}")
+    cwd = Path.cwd()
+    for directory in (selection,) if selection is not None else (cwd, *cwd.parents):
+        manifests = sorted(path for path in directory.glob("*.smalws") if path.is_file())
+        if len(manifests) > 1:
+            raise ValueError(f"Multiple workspaces in {directory}: {', '.join(p.name for p in manifests)}. Select a file with --workspace.")
+        if manifests:
+            return manifests[0].resolve()
+    if selection is not None:
+        raise ValueError(f"No .smalws file in {selection}")
+    return None

@@ -119,6 +119,20 @@ class CleanArgs(BaseModel):
 class SMALREPL(cmd2.Cmd):
     """Class defining the main REPL for the SMAL tool."""
 
+    BUILTIN_COMMAND_SETS = (
+        AliasCmdSet,
+        CodeCmdSet,
+        CorrectionsCmdSet,
+        DebugCmdSet,
+        DiagramCmdSet,
+        LogCmdSet,
+        MachineCmdSet,
+        ModuleCmdSet,
+        MsgCmdSet,
+        PersistenceCmdSet,
+        RulesCmdSet,
+        ScriptCmdSet,
+    )
     prompt = f"{SMALConstants.REPL_NAME}> "
     intro = f"Welcome to the {SMALConstants.APP_NAME_FULL} REPL. Type ? to list commands."
 
@@ -148,18 +162,8 @@ class SMALREPL(cmd2.Cmd):
         self._logger = SMALLogger(self._console)
         self._module_cmd_sets: dict[Path, list[SMALCmdSet]] = {}
         self._module_metadata: dict[str, Any] = module_metadata or {}
-        self.register_command_set(AliasCmdSet())
-        self.register_command_set(CodeCmdSet())
-        self.register_command_set(CorrectionsCmdSet())
-        self.register_command_set(DebugCmdSet())
-        self.register_command_set(DiagramCmdSet())
-        self.register_command_set(LogCmdSet())
-        self.register_command_set(MachineCmdSet())
-        self.register_command_set(ModuleCmdSet())
-        self.register_command_set(MsgCmdSet())
-        self.register_command_set(PersistenceCmdSet())
-        self.register_command_set(RulesCmdSet())
-        self.register_command_set(ScriptCmdSet())
+        for command_set in self.BUILTIN_COMMAND_SETS:
+            self.register_command_set(command_set())
         self.register_command_set(registered_commands(self.runtime))
         if module_load_on_init is not None:
             self.set_active_module(module_load_on_init)

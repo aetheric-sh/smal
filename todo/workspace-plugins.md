@@ -1,6 +1,6 @@
 # Workspace plugin design
 
-The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Discovery, specialized device protocols, and manifest additions below remain proposals.
+The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. Device protocols and target declarations remain proposals.
 
 ## Authoring a plugin
 
@@ -82,7 +82,7 @@ targets:
 
 The existing manifest supports the `plugins` path declaration. Add `targets` as a mapping of names to provider references and options. The plugin supplies a Pydantic model for its options. Validate each target separately so a typo in `spare` leaves `bench` usable. Keep credentials outside the manifest.
 
-Later, allow `entry_point: acme.board` in place of `path`. Resolve it from the Python environment's `smal.plugins` entry point group. Require exactly one matching provider. Installation remains a separate operation.
+Use `entry_point: acme.board` in place of `path`. Resolve it from the Python environment's `smal.plugins` entry point group. Require exactly one matching provider. Installation remains a separate operation.
 
 ## Discovery and activation
 
@@ -113,7 +113,8 @@ The first adapter can wrap the current `ConnectedDevice` and delegate to the leg
 - [x] Register providers and their commands together per runtime.
 - [ ] Define device protocols.
 - [ ] Adapt one legacy target and implement an in-memory loopback driver. Exercise the same command against both.
-- [ ] Add manifest targets, local provider discovery, trust checks, and isolated registration. Build both frontends after registration.
+- [x] Add local provider discovery, per-invocation trust checks, and isolated registration before frontend dispatch.
+- [ ] Add manifest targets.
 - [ ] Test two targets sharing a provider, one invalid target, an untrusted file with an import side effect, an API mismatch, and a command collision. Verify no connection opens during activation.
 - [ ] Verify REPL connection reuse, unsupported operations, and one-shot cleanup on success and failure.
-- [ ] Add installed entry points after the local provider contract works.
+- [x] Add installed entry points in the `smal.plugins` group.

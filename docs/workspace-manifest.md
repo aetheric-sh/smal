@@ -1,6 +1,6 @@
 # SMAL workspace manifest v1
 
-The Pydantic model and YAML API are implemented. Workspace activation and command loading remain proposed behavior. See the [workspace concept](../todo/workspace-concept.md) and [turnstile manifest](../examples/turnstile.smalws).
+Workspace selection, compatibility checks, output format defaults, and plugin discovery are implemented. Resource discovery, validation policy enforcement, and standalone workspace command declarations remain proposed behavior. See the [workspace concept](../todo/workspace-concept.md) and [turnstile manifest](../examples/turnstile.smalws).
 
 A workspace has one UTF-8 YAML file ending in `.smalws`. Its parent directory is the workspace root. The smallest workspace declares its format, display name, and compatible SMAL versions.
 
@@ -27,7 +27,7 @@ assert Workspace.from_yaml(text) == workspace
 
 Use `Workspace(schema_version=1, name="Demo", supported_smal_version=">=0.6.6")` to construct a minimal manifest. The Python field `schema_version` maps to the YAML key `schema`. Serialization omits default values and preserves the model's meaning. YAML comments and formatting are lost.
 
-Reading checks the structure, version expression syntax, relative paths, and validation policy names. It does not compare the installed version, discover files, or import project code. A malformed entry fails strict model validation. Handling individual broken contributions during activation remains separate work.
+Reading checks the structure, version expression syntax, relative paths, and validation policy names. It does not compare the installed version, discover files, or import project code. A malformed entry fails strict model validation. Startup uses `Workspace.read_for_startup()` to report individual invalid plugin entries and continue with valid providers.
 
 ## Selecting and checking a workspace
 
@@ -108,12 +108,40 @@ Resolve each rule and correction independently. A named override wins over its g
 
 Schema validation always runs. Apply selected corrections in memory before evaluating selected rules. Preserve the existing behavior of commands that already analyze machines for inherited settings. Never rewrite personal settings or source files to enforce policy.
 
-## Plugins and commands
+## Plugin discovery
 
 ```yaml
 plugins:
   firmware:
     path: extensions/firmware.py
+  board:
+    entry_point: acme.board
+```
+
+Each workspace alias identifies one source. A local `path` must resolve to a Python file within the workspace, including after following symlinks. An `entry_point` must match exactly one installed factory in the `smal.plugins` group. SMAL does not install dependencies or scan undeclared Python files.
+
+Local modules export `get_plugin()`. Installed packages can expose the same factory using the following entry in their own `pyproject.toml`.
+
+```toml
+[project.entry-points."smal.plugins"]
+"acme.board" = "acme_board:get_plugin"
+```
+
+SMAL skips external providers by default. Review their code and dependencies before granting trust. Approved providers execute in the SMAL process with your permissions, including when listing help. Trust flags apply only to this invocation or REPL session. They can be repeated. CLI file arguments resolve from your current directory. Manifest paths resolve from the directory containing the manifest.
+
+```sh
+# From the workspace root, display commands from both reviewed providers.
+smal --trust-plugin extensions/firmware.py --trust-entry-point acme.board --help
+
+# Start a session with just the local provider approved.
+smal --trust-plugin extensions/firmware.py repl
+```
+
+The first declaration of a source wins. Failed or skipped providers produce warnings on stderr. The [plugin contract](../todo/workspace-plugins.md) describes factory results, capabilities and command registration.
+
+## Proposed standalone workspace commands
+
+```yaml
 commands:
   check:
     run: validate
@@ -122,7 +150,7 @@ commands:
     path: extensions/flash.py
 ```
 
-Each plugin has a local name and a relative `path` to a Python module that contributes commands. Each command entry defines exactly one of two forms.
+Each command entry defines exactly one of two forms.
 
 - **Predefined invocation.** `run` names a registered bundled or plugin command. Optional `args` is a list of literal string tokens. Resolve declared file arguments relative to the workspace root. Pass tokens directly to the target parser without shell expansion. Version 1 proposes fixed arguments and disallows chaining predefined invocations. Return the target's result and exit status.
 - **Executable extension.** `path` identifies a Python module providing the named command. It uses the shared command contract. The Python export interface belongs to the plugin implementation.
