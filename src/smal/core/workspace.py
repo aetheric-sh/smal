@@ -1,11 +1,174 @@
-"""SMAL workspace definition and management."""
+"""Typed SMAL workspace manifests and safe YAML serialization."""
 
 from __future__ import annotations
 
-# TODO: A SMAL workspace is a directory that contains configuration files, scripts, and other resources that are relevant to a specific SMAL execution context.
+import re
+from pathlib import Path, PureWindowsPath
+from typing import Annotated, Any, ClassVar, Literal
 
-# TODO: The workspace should provide a single *.smalws file that defines the workspace's configuration, including:
-# - The workspace name and description
-# - The version(s) of SMAL that the workspace is compatible with
-# - A list of SMAL plugin(s) that are required for the workspace
-# - Various metadata and user preferences (e.g. default rendering format, command history, etc.)
+import yaml
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import Version
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints, field_validator
+
+from smal.utilities.corrections import ALL_CORRECTIONS
+from smal.utilities.rules import ALL_RULES
+
+
+class _ManifestLoader(yaml.SafeLoader):
+    """Reject duplicate keys before YAML can silently overwrite settings."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[str, Any]:
+        """Require unique string keys at every level."""
+        keys = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node)
+            if not isinstance(key, str) or key in keys:
+                raise yaml.constructor.ConstructorError(None, None, f"Expected a unique string key, got {key!r}", key_node.start_mark)
+            keys.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _relative(value: str) -> str:
+    path = PureWindowsPath(value)
+    if path.anchor or ".." in path.parts or not path.parts or "\x00" in value:
+        raise ValueError("Expected a relative path within the workspace")
+    return value
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+ResourcePath = Annotated[Name, AfterValidator(_relative)]
+Policy = Literal["enforce", "disable", "inherit"]
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_by_name=True)
+
+
+class Resources(_Section):
+    """Workspace-relative paths or glob patterns grouped by resource type."""
+
+    machines: list[ResourcePath] = Field(default_factory=list)
+    scripts: list[ResourcePath] = Field(default_factory=list)
+    templates: list[ResourcePath] = Field(default_factory=list)
+
+
+class ValidationPolicy(_Section):
+    """Group policy with exceptions for individual checks."""
+
+    default: Policy = "inherit"
+    overrides: dict[Name, Policy] = Field(default_factory=dict)
+
+    _known_names: ClassVar[frozenset[str] | None] = None
+
+    @field_validator("overrides")
+    @classmethod
+    def _known_checks(cls, value: dict[str, Policy]) -> dict[str, Policy]:
+        if cls._known_names is not None:
+            unknown = value.keys() - cls._known_names
+            if unknown:
+                raise ValueError(f"Unknown {cls.__name__} overrides: {', '.join(sorted(unknown))}")
+        return value
+
+    def resolve(self, name: str) -> Policy:
+        """Return the effective workspace policy for a named check."""
+        return self.overrides.get(name, self.default)
+
+
+class RulePolicy(ValidationPolicy):
+    """Allow overrides for registered machine rules."""
+
+    _known_names = frozenset(rule.name for rule in ALL_RULES)
+
+
+class CorrectionPolicy(ValidationPolicy):
+    """Allow overrides for registered machine corrections."""
+
+    _known_names = frozenset(correction.name for correction in ALL_CORRECTIONS)
+
+
+class Settings(_Section):
+    """Workspace defaults and machine validation policies."""
+
+    format: Literal["text", "json"] = "text"
+    machine: ResourcePath | None = None
+    rules: RulePolicy = Field(default_factory=RulePolicy)
+    corrections: CorrectionPolicy = Field(default_factory=CorrectionPolicy)
+
+
+class Extension(_Section):
+    """Reference to a Python provider, without importing it."""
+
+    path: ResourcePath
+
+
+class Invocation(_Section):
+    """Predefined command with literal argument tokens."""
+
+    run: Name
+    args: list[str] = Field(default_factory=list)
+
+
+def _smal_specifiers(value: str) -> SpecifierSet:
+    """Accept PEP 440, bare pins and the original space-separated comparisons."""
+    if value[0].isdigit() or value.startswith(("v", "V")):
+        return SpecifierSet(f"=={Version(value)}")
+
+    # Preserve whitespace between an operator and its version.
+    spec = re.sub(r"(?<=[^,\s])\s+(?=[<>=!~])", ",", value)
+    if any(not part.strip() or part.strip() == "===" for part in spec.split(",")):
+        raise ValueError("Empty SMAL version comparison")
+    try:
+        return SpecifierSet(spec)
+    except InvalidSpecifier as exc:
+        raise ValueError(f"Invalid SMAL version requirement {value!r}: {exc}") from exc
+
+
+class Workspace(_Section):
+    """Version 1 workspace manifest, independent of activation and local state."""
+
+    schema_version: Annotated[StrictInt, Field(ge=1, le=1)] = Field(alias="schema")
+    name: Name
+    description: str | None = None
+    supported_smal_version: Name
+    resources: Resources = Field(default_factory=Resources)
+    settings: Settings = Field(default_factory=Settings)
+    plugins: dict[Name, Extension] = Field(default_factory=dict)
+    commands: dict[Name, Invocation | Extension] = Field(default_factory=dict)
+
+    @field_validator("supported_smal_version")
+    @classmethod
+    def _version_range(cls, value: str) -> str:
+        _smal_specifiers(value)
+        return value
+
+    def supports_smal_version(self, version: str) -> bool:
+        """Check a single SMAL release, requiring explicit opt-in to prereleases."""
+        spec = _smal_specifiers(self.supported_smal_version)
+        return spec.contains(Version(version), prereleases=bool(spec.prereleases))
+
+    @classmethod
+    def from_yaml(cls, text: str) -> Workspace:
+        """Parse a single YAML manifest without activating it."""
+        data = yaml.load(text, Loader=_ManifestLoader)  # noqa: S506 - SafeLoader with duplicate key detection
+        return cls.model_validate(data, by_alias=True, by_name=False)
+
+    def to_yaml(self) -> str:
+        """Serialize the manifest using public YAML field names."""
+        data = self.model_dump(mode="json", by_alias=True, exclude_none=True, exclude_defaults=True)
+        # In-place edits to lists and mappings bypass assignment validation.
+        self.model_validate(data)
+        return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> Workspace:
+        """Read a UTF-8 manifest and include the source path in parse errors."""
+        source = Path(path)
+        try:
+            return cls.from_yaml(source.read_text(encoding="utf-8"))
+        except (ValueError, yaml.YAMLError) as exc:
+            raise ValueError(f"{source}: {exc}") from exc
+
+    def to_file(self, path: str | Path) -> None:
+        """Write a UTF-8 YAML manifest."""
+        Path(path).write_text(self.to_yaml(), encoding="utf-8")

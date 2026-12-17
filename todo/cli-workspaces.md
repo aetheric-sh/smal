@@ -1,6 +1,6 @@
 # SMAL runtime, plugins, and workspaces
 
-The CLI and REPL use the same runtime to resolve and execute commands and render their responses. State machines, diagramming, and codegen are bundled plugins. Workspace commands and plugins load on a best-effort basis. When a contribution is unavailable or fails validation or loading, warn the user and continue with the commands that loaded successfully.
+The CLI and REPL use the same runtime to resolve and execute commands and render their responses. State machines, diagramming, and codegen are bundled plugins. Incompatible SMAL versions fail workspace activation. Within compatible workspaces, commands and plugins load on a best-effort basis. When a contribution is unavailable or fails validation or loading, warn the user and continue with the commands that loaded successfully.
 
 ## 1. Define the command and response contracts
 
@@ -53,12 +53,18 @@ One-shot behavior for integration tests in `tests/` follows.
 
 ## 3. Load workspace configuration
 
-- [ ] Define the `*.smalws` manifest syntax in `core/workspace.py`. Include workspace identity, supported SMAL versions, plugin and command contributions, and defaults such as the output format.
+See the [workspace concept](workspace-concept.md) and [proposed manifest format](../docs/workspace-manifest.md).
+
+- [x] Implement the `*.smalws` manifest parser in `core/workspace.py`. Include workspace identity, supported SMAL versions, plugin and command contributions, and defaults such as the output format.
 - [ ] Discover the nearest workspace from the current directory. Support explicit selection with `--workspace PATH` and disabling discovery with `--no-workspace`. Resolve manifest paths relative to the workspace root.
+- [ ] Check compatibility before applying settings or loading contributions. Test that incompatible activation fails in both frontends, reports the workspace, running version, and required range, and leaves no partial workspace state.
+- [ ] Automatically discover workspace-defined resources on activation. Verify that machines, scripts, and templates are available without manual registration.
+- [ ] Support workspace enforcement and disabling of validation rules and corrections. Specify how unset policies and `--enforce-rules` interact. Test conflicting personal settings and confirm stored preferences remain unchanged.
 - [ ] Keep remembered selections and history in user-local state. Define how workspace defaults and remembered selections apply to plugin-specific state, including the active machine.
 
 ## 4. Load workspace contributions independently
 
+- [ ] Register predefined command invocations and executable extensions in both frontends. Check trust before importing executable code. Test a predefined invocation with a missing target and an untrusted extension alongside working commands.
 - [ ] Validate each contribution before publishing its commands. If it is missing, invalid, or fails to load, identify it and explain the failure in a warning. Continue loading the remaining contributions.
 - [ ] Send one-shot startup warnings to stderr so JSON responses on stdout remain parseable. Return a failure status if the command the user asked to run is unavailable.
 - [ ] Verify startup with one working contribution and one broken contribution. Confirm that bundled commands and the working contribution are available in both frontends.
