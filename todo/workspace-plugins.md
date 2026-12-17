@@ -1,6 +1,6 @@
 # Workspace plugin design
 
-The [core contract](../src/smal/plugins/contract.py) is implemented. Discovery, registration, specialized device protocols, and manifest additions below remain proposals.
+The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Discovery, specialized device protocols, and manifest additions below remain proposals.
 
 ## Authoring a plugin
 
@@ -25,7 +25,26 @@ def get_plugin() -> Plugin:
 
 Declare the API version the plugin was written against as a literal. The host exposes `PLUGIN_API_VERSION` for compatibility checks. The provider's own release version follows PEP 440. Each command's `provider` must match the stable metadata ID.
 
-The frozen descriptor accepts tuples of commands, capabilities, or both. Each capability exposes a nonempty `capability_id` identifying its contract. A provider can contribute at most one implementation per capability ID. The base protocol checks identity only. Specialized APIs will define the operations required for each capability. Construction checks conflicts within a provider. The future registry will handle conflicts across providers.
+The frozen descriptor accepts tuples of commands, capabilities, or both. Each capability exposes a nonempty `capability_id` identifying its contract. A provider can contribute at most one implementation per capability ID. The base protocol checks identity only. Specialized APIs will define the operations required for each capability. Construction checks conflicts within a provider. The registry handles conflicts across providers.
+
+## Registering providers
+
+Each runtime has a plugin registry bound to its command registry. `Runtime()` starts empty. `create_runtime()` registers the bundled state machines plugin through its factory.
+
+```python
+from smal.core.context import Runtime
+from smal.plugins.state_machines import get_plugin
+
+runtime = Runtime()
+plugin = get_plugin()
+runtime.plugins.register(plugin, alias="machines")
+assert runtime.plugins.resolve("machines") is plugin
+assert runtime.registry.resolve("validate") is plugin.commands[0]
+```
+
+Register descriptors before building frontend commands. Provider IDs and workspace aliases share a namespace. A conflicting provider ID, alias, command, or command alias raises `ValueError` and leaves both registries unchanged. The caller decides how to report a rejected plugin and whether to continue loading others.
+
+Use `runtime.plugins.plugins()` to list providers once each, or `runtime.plugins.providers("device")` to filter by capability. Use `runtime.plugins.capability("board", "device")` to request one implementation. A missing provider or capability returns `None`.
 
 ## What a plugin provides
 
@@ -91,7 +110,8 @@ The first adapter can wrap the current `ConnectedDevice` and delegate to the leg
 ## First implementation slice
 
 - [x] Define the plugin descriptor, metadata, factory, and base capability protocol.
-- [ ] Define device protocols and the runtime-local provider registry alongside the command registry.
+- [x] Register providers and their commands together per runtime.
+- [ ] Define device protocols.
 - [ ] Adapt one legacy target and implement an in-memory loopback driver. Exercise the same command against both.
 - [ ] Add manifest targets, local provider discovery, trust checks, and isolated registration. Build both frontends after registration.
 - [ ] Test two targets sharing a provider, one invalid target, an untrusted file with an import side effect, an API mismatch, and a command collision. Verify no connection opens during activation.
