@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from smal.plugins.contract import Plugin
+from smal.plugins.device import DEVICE_CAPABILITY, DeviceDriver, validate_driver
 
 if TYPE_CHECKING:
     from smal.core.registry import Registry
@@ -31,6 +32,9 @@ class PluginRegistry:
             if key is not None and (existing := self.resolve(key)) is not None:
                 raise ValueError(f"Plugin name {key!r} from {provider!r} already registered by {existing.metadata.id!r}")
 
+        for capability in plugin.capabilities:
+            if capability.capability_id == DEVICE_CAPABILITY:
+                validate_driver(capability)
         self._commands.register_many(plugin.commands)
         self._plugins[provider] = plugin
         if alias is not None and alias != provider:
@@ -50,6 +54,11 @@ class PluginRegistry:
         if plugin is None:
             return None
         return next((item for item in plugin.capabilities if item.capability_id == capability_id), None)
+
+    def device_driver(self, name: str) -> DeviceDriver | None:
+        """Look up the device driver of a specific provider or workspace alias."""
+        driver = self.capability(name, DEVICE_CAPABILITY)
+        return validate_driver(driver) if driver is not None else None
 
     def providers(self, capability_id: str) -> list[Plugin]:
         """List all providers of a capability in registration order."""

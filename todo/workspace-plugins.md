@@ -1,6 +1,6 @@
 # Workspace plugin design
 
-The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. Device protocols and target declarations remain proposals.
+The [core contract](../src/smal/plugins/contract.py) and [plugin registry](../src/smal/plugins/registry.py) are implemented. Local and installed [plugin discovery](../docs/workspace-manifest.md#plugin-discovery) is available. The [device protocols](../src/smal/plugins/device.py) are implemented. Workspace target declarations and device command integration remain proposals.
 
 ## Authoring a plugin
 
@@ -96,7 +96,38 @@ A plugin's release version, the plugin API version, and the workspace's supporte
 
 ## Device API
 
-Define frontend-independent protocols in the core package. A driver takes validated options and returns a connection. An open connection always provides identity, details, and disconnect. It can additionally implement messaging, debug harvesting, or both. Shared commands check the selected connection's capabilities and explain unsupported operations.
+Import the public protocols and helpers from `smal.plugins`. The interfaces are structural. Drivers and connections can implement the methods directly without inheriting the protocols.
+
+| Interface | Required members |
+| --- | --- |
+| `DeviceDriver[Options]` | `capability_id = DEVICE_CAPABILITY`, `options_model = Options`, and `connect(options)` |
+| `ConnectedDevice` | `get_name()`, `get_connection_details()`, and `disconnect(**kwargs)` |
+| `MessagingDevice` | A connected device with `send(content, **kwargs)` accepting text, bytes, or a dictionary and returning a message or `None` |
+| `DebugDevice` | A connected device with `harvest(machine, **kwargs)` returning serialized SMAL debug records as bytes or a bytearray |
+
+Return the driver in the plugin's `capabilities` tuple. Registration checks the driver and its Pydantic options model without opening hardware. The driver owns cleanup if opening fails. On success the caller owns the connection and must handle a false return from `disconnect()`.
+
+For example, given a registered driver with the workspace alias `board`, a caller can open a session explicitly.
+
+```python
+from smal.plugins import DebugDevice, MessagingDevice, connect_device
+
+driver = runtime.plugins.device_driver("board")
+if driver is None:
+    raise LookupError("No device driver registered for board")
+
+device = connect_device(driver, {"port": "/dev/ttyUSB0", "baudrate": 115200})
+try:
+    if isinstance(device, MessagingDevice):
+        reply = device.send("status")
+    if isinstance(device, DebugDevice):
+        records = device.harvest("Turnstile")
+finally:
+    if not device.disconnect():
+        print("Device reported a disconnect failure")
+```
+
+The driver defines its own option names and types. `connect_device` runs Pydantic validation before calling the driver. A connection can implement either optional protocol, both, or neither. See the [simulated driver tests](../src/smal/tests/test_device.py) for complete examples.
 
 The first adapter can wrap the current `ConnectedDevice` and delegate to the legacy module's `send_msg(device, content)` and `harvest(name, device)` functions. Existing target modules require `harvest`. New providers may omit it. Keep legacy `CMD_SETS` in the REPL adapter during migration. New commands use the shared `Command` contract.
 
@@ -111,7 +142,7 @@ The first adapter can wrap the current `ConnectedDevice` and delegate to the leg
 
 - [x] Define the plugin descriptor, metadata, factory, and base capability protocol.
 - [x] Register providers and their commands together per runtime.
-- [ ] Define device protocols.
+- [x] Define device protocols.
 - [ ] Adapt one legacy target and implement an in-memory loopback driver. Exercise the same command against both.
 - [x] Add local provider discovery, per-invocation trust checks, and isolated registration before frontend dispatch.
 - [ ] Add manifest targets.

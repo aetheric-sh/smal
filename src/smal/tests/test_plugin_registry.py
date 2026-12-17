@@ -1,8 +1,10 @@
 """Provider publication, lookup, and registration failure isolation."""
 
 from dataclasses import replace
+from typing import Never
 
 import pytest
+from pydantic import BaseModel
 
 from smal.core.context import Runtime, create_runtime
 from smal.core.registry import Registry
@@ -10,10 +12,19 @@ from smal.plugins import Plugin, PluginMetadata, PluginRegistry
 from smal.plugins.state_machines.validate import VALIDATE
 
 
+class Options(BaseModel):
+    """No options required for this test driver."""
+
+
 class Driver:
     """Stand-in for a device capability."""
 
     capability_id = "device"
+    options_model = Options
+
+    def connect(self, options: Options) -> Never:
+        """Fail if registration attempts to open a connection."""
+        pytest.fail(f"Unexpected connection with {options}")
 
 
 def provider(name: str) -> Plugin:

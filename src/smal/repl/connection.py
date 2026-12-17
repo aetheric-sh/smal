@@ -3,32 +3,16 @@
 from __future__ import annotations  # Until Python 3.14
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any
 
 import cmd2
 
+from smal.plugins.device import ConnectedDevice
 from smal.repl.repl_like import REPLLike  # noqa: TC001 - Pydantic requires this at runtime for type checking
 from smal.repl.target_module import TargetModule  # noqa: TC001 - Pydantic requires this at runtime for type checking
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-@runtime_checkable
-class ConnectedDevice(Protocol):
-    """Protocol defining an arbitrary connected device."""
-
-    def get_name(self) -> str:
-        """Get the name of the connected device."""
-        ...
-
-    def get_connection_details(self) -> dict[str, Any] | None:
-        """Get the connection details of the connected device."""
-        ...
-
-    def disconnect(self, **kwargs: object) -> bool:
-        """Disconnect from the device."""
-        ...
 
 
 @dataclass
