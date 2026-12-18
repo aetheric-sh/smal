@@ -49,6 +49,8 @@ The phases below are proposed work. Check off a phase once its acceptance criter
 
 - [ ] Generate logical time advancement and next-deadline queries for timed machines. Test polling and optional wakeup hooks against the same virtual clock, including cancellation and rollback. Verify untimed machines incur no timer overhead.
 - [ ] Adapt the existing generator and define its runtime interface. Preserve transition selection, numeric checks, action ordering and error behavior.
+- [ ] Generate one project runtime for multiple machines. Verify independent state, required features, version metadata, definition fingerprints and compile-time rejection of incompatible runtime APIs.
+- [ ] Compare repeated generation with identical inputs and build the artifacts without installed SMAL tooling.
 - [ ] Compile fixtures and compare C traces with the interpreter for the same scenarios, including failures.
 
 ## 9. Check device trace conformance
@@ -69,3 +71,10 @@ The phases below are proposed work. Check off a phase once its acceptance criter
 ## Future improvement — hierarchical error recovery
 
 - [ ] Revisit optional handlers that search from the originating state through enclosing composites. Define structured error context and a bounded recovery sequence. Retain fail-stop behavior when no handler applies or recovery fails.
+
+## Future consideration — expression resource analysis
+
+Phase 1 imposes no expression complexity limits and requires no resource estimates. Existing rules for recursion and bounded storage still apply.
+
+- [ ] Explore whether embedded developers would benefit from estimates of expression depth, call depth, worst-case operation counts and temporary storage.
+- [ ] Consider optional target-specific limits and diagnostics if resource analysis proves useful.

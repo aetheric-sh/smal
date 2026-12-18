@@ -76,9 +76,9 @@ For an event, collect matching transitions from each active leaf and its ancesto
 | A unique highest priority | Take that transition. Ties at lower priorities have no effect. |
 | A tie at the highest priority across source depths | Keep only candidates from the deepest source. Take the sole remaining transition if unique. |
 | Multiple candidates remain at the winning priority and depth | Report ambiguity with the tied transition identifiers and priority before running any actions. |
-| None | Take the sole `is_else` candidate if present. Otherwise no transition fires. |
+| None | Take the sole `fallback: true` candidate if present. Otherwise no transition fires. |
 
-Fallbacks do not participate in priority comparisons. A fallback cannot resolve an ambiguity.
+A fallback MUST omit `guards` and `priority`. Fallbacks do not participate in priority comparisons. A fallback cannot resolve an ambiguity.
 
 Reject multiple fallbacks for one source and trigger before execution.
 
@@ -124,7 +124,7 @@ Apply the usual priority, ambiguity and fallback rules at each branch. Junction 
 
 ### Guard evaluation and external inputs
 
-**Agreed for Phase 1 — declarative guards with external inputs.** Guards are side-effect-free Boolean expressions over typed inputs, context, constants and enum members. The host reads hardware and supplies one immutable input snapshot at startup and one for each external dispatch. Completion transitions and internal events reuse that snapshot through the end of the macrostep.
+**Agreed for Phase 1 — declarative guards with external inputs.** Guards are side-effect-free Boolean expressions over typed inputs, context, constants and enum members. The host reads hardware and supplies one immutable input snapshot at startup, one per external dispatch and one per time advance. Completion transitions and internal events reuse that snapshot through the end of the macrostep.
 
 Each selection reads the context committed by the previous successful microstep. All competing guards see the same values. Apply negation to individual references and combine them with logical AND. An empty guard list is true. A guard evaluation error fails the macrostep before any candidate runs, including the fallback.
 
@@ -151,16 +151,28 @@ An output represents a requested value that persists until changed. Each emissio
 
 ### Timing and scheduling
 
-**Agreed for Phase 1 — host-driven logical time with optional deadline scheduling hooks.** SMAL owns declarative timers, duration conversion, activation, cancellation, periodic behavior and expiration events. The host supplies monotonic time in integer ticks and controls physical wakeups. A simulator can supply virtual time through the same interface.
+**Agreed for Phase 1 — host-driven logical time with optional deadline scheduling hooks.** SMAL owns declarative timers, duration conversion, activation, cancellation, periodic behavior and expiration events. The host supplies nondecreasing unsigned 64-bit ticks and controls physical wakeups. Optional platform adapters extend hardware counters across rollover. Tick resolution is independent of counter width. A simulator can supply virtual time through the same interface.
+
+The host declares its tick duration. Runtime or code generation configuration defaults to rounding durations up to whole ticks. Strict mode requires exact representation. See [logical time](SMAL_execution_semantics.md#82-logical-time).
+
+Periodic timers use fixed-rate scheduling. Each successive scheduled deadline equals the previous scheduled deadline plus the period converted to host ticks. Late processing preserves the schedule. An explicit restart establishes a new schedule from the current logical time.
+
+Order due timers by earliest outstanding deadline and then by declaration order. Each expiration runs in its own macrostep. Recheck each pending expiration before dispatch and skip it if an earlier macrostep cancelled or restarted its timer.
+
+Coalesce all expirations due for each periodic timer into one event per time update. Record the elapsed and coalesced counts in the trace and calculate the next future deadline directly under [§8.2](SMAL_execution_semantics.md#82-logical-time).
 
 For machines with timers, the generated runtime provides two operations. The names below illustrate the proposed C interface.
 
-- `advance_time(machine, now)` updates logical time and processes due expirations through normal run-to-completion dispatch. Expirations cannot interrupt a macrostep.
+- `advance_time(machine, now, inputs)` validates a complete snapshot before updating logical time, even when no timer is due. Omit `inputs` for machines without inputs. All expiration macrosteps in the call share that immutable snapshot and see prior committed context and output changes. Expirations cannot interrupt a macrostep.
 - `next_deadline(machine, &deadline)` reports the earliest active absolute deadline in the host clock’s units, or indicates that no timer is active.
+
+Host calls run serially. External dispatch leaves logical time unchanged. A successful time advance processes all applicable due expirations before returning. Call order determines precedence and MUST be preserved in simulation and replay.
+
+A failed expiration stops the time advance. Preserve the supplied logical time and earlier commits, restore the failed expiration’s original deadline and leave subsequent expirations pending. Report the timer, event and cause. The host may explicitly retry at the same timestamp with corrected inputs.
 
 A polling host needs no callbacks. A host that sleeps between events may register `schedule_wakeup(context, deadline)` and `cancel_wakeup(context)`. Scheduling replaces the previous wakeup. The host needs only one pending wakeup for the machine, regardless of timer count. On wakeup, the host supplies the actual current time from its normal dispatch context. SMAL checks which timers are due. An early or stale wakeup alone cannot trigger an expiration.
 
-Stage timer changes with other machine state. Exiting a state cancels its scoped timers. After a successful macrostep, update the wakeup if the earliest deadline changed, or cancel it if no timers remain. A failed macrostep restores the prior logical timer configuration and publishes no scheduling changes. Host time continues advancing independently. Generate no timer storage or scheduling work for machines without timers.
+Stage timer changes with other machine state. Enter states from outermost to innermost, starting each state’s scoped timers before its entry actions. Exit states from innermost to outermost, keeping each scope active through its exit actions and cancelling its timers immediately afterward. Unscoped timers start inactive and are controlled by actions. After a successful macrostep, update the wakeup if the earliest deadline changed, or cancel it if no timers remain. A failed macrostep restores the prior logical timer configuration and publishes no scheduling changes. Host time continues advancing independently. Generate no timer storage or scheduling work for machines without timers.
 
 ### Execution errors
 
@@ -213,6 +225,9 @@ Additional cases for the shared conformance fixtures. Unless otherwise specified
 | A decision has no enabled branch and no fallback | Report a routing failure in the same macrostep without consuming another event |
 | At tick 1000, start timers due at 1100 and 1500 | Request one wakeup at 1100. Canceling the first timer in a successful dispatch reschedules it for 1500 |
 | A dispatch stages an earlier timer and then fails | Restore the previous timer configuration without calling either scheduler hook |
+| Repeated timestamp followed by a backward timestamp | Accept the repeat. Reject the backward timestamp without mutation. |
+| A periodic deadline exceeds the unsigned 64-bit maximum | Report overflow, restore the failed expiration and preserve accepted time and earlier commits. |
+| Three timers due together, second fails, host retries at the same time | First commits once, second retains its deadline until successful retry, third remains pending until then. No duplicate effects. |
 | Startup stages an output and then exceeds its automatic-work budget | Restore initialized values, publish no effects and allow an explicit startup retry |
 | The host calls `stop()` with a child and parent active | Execute child exit actions before parent exit actions. A failure restores the pre-shutdown configuration |
 | An output defaults to false and is true when the host calls `terminate()` | The output remains true until `reset()` restores false |
@@ -224,10 +239,8 @@ Additional cases for the shared conformance fixtures. Unless otherwise specified
 
 ## Decisions before adopting the profile
 
-- Define the allowed priority range and how to diagnose a priority on a fallback.
 - Specify numeric widths, overflow, division, floating point and enum behavior across Python and C. Define how existing opaque actions migrate to declarative effects.
 - Decide how to handle a completed composite with no enabled completion transition and how to choose between matching fallbacks at different depths.
 - Define the region ordering key and selection when one ancestor transition conflicts with several regional transitions of different priorities.
 - Define input naming, missing or invalid samples, and migration of expressionless guards.
-- Define tick resolution, overflow handling, simultaneous expiration order, missed periodic deadlines and ordering against external events. Specify input snapshots for expiration events and recovery after a failed expiration dispatch.
 - Define queue bounds and environmental assumptions before making timing or liveness guarantees.
