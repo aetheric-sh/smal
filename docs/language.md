@@ -1,6 +1,6 @@
 # SMAL language
 
-This draft defines the input to the M1 parser and M2 validator. The current CLI only provides help and version information. See [execution semantics](semantics.md) for dispatch behavior.
+This draft defines the input to the M1 parser and M2 validator. Run [`smal validate`](../README.md#validating-a-machine) to check YAML, machine structure and expression syntax. See [execution semantics](semantics.md) for dispatch behavior.
 
 ## Machine files
 

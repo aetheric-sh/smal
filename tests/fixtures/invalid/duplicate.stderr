@@ -1,0 +1,2 @@
+duplicate.smal:2:1: error[SMAL1002]: Duplicate key 'machine'
+duplicate.smal:1:1: note: related location

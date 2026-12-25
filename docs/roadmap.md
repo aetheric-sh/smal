@@ -49,7 +49,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 - [x] Parse expression text into syntax trees using the restricted expression grammar.
 - [x] Integrate expression trees into the machine AST for constants, guards, updates and action arguments.
 - [x] Expose structural parsing through `Machine.from_file()` and `Machine.from_yaml()` with source maps.
-- [ ] Map structural and expression errors to SMAL diagnostics, expose `smal validate` and add golden diagnostics for invalid fixtures.
+- [x] Map structural and expression errors to SMAL diagnostics, expose `smal validate` and add golden diagnostics for invalid fixtures.
 
 **Done when** valid examples parse and diagnostics identify the offending file, line, and column.
 

@@ -1,0 +1,9 @@
+machine: Counter
+initial: Ready
+events: [tick]
+states:
+  Ready:
+    transitions:
+      - on: tick
+        guard: '(count < LIMIT'
+        update: {count: count / 2}

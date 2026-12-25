@@ -1,0 +1,8 @@
+structure.smal:5:10: error[SMAL1201]: Missing required field 'max'
+structure.smal:5:39: error[SMAL1203]: Invalid value for 'initial'
+structure.smal:6:17: error[SMAL1203]: Unknown type 'uint9'
+structure.smal:7:9: error[SMAL1201]: Missing required field 'type'
+structure.smal:11:9: error[SMAL1201]: Missing required field 'min'
+structure.smal:13:3: error[SMAL1203]: Invalid identifier 'Bad-name'
+structure.smal:17:16: error[SMAL1203]: Invalid value for 'guard'
+structure.smal:18:9: error[SMAL1202]: Unknown field 'targt'

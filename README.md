@@ -161,6 +161,24 @@ Model timer expirations as additional inputs. Include timer activation state and
 - Equivalence under **unbounded** context (rejected at parse time by design)
 - Bugs-by-omission (edge cases absent from the spec — no tool can catch these)
 
+## Validating a machine
+
+```sh
+uv run smal validate examples/counter/counter.smal
+```
+
+The command checks YAML, machine structure and expression syntax. A successful check does not establish that names resolve, values fit their declared domains or transitions are deterministic. Those checks are planned for M2.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Validation succeeded. The command prints a summary to stdout. |
+| 1 | Invalid input. Diagnostics go to stderr in source order. |
+| 2 | Invalid command arguments or a file access error. |
+
+The decoder stops at the first YAML error. Structural validation runs after decoding, and expression parsing runs after structural validation succeeds. For a missing field, the diagnostic points to its containing mapping.
+
+Python callers can use `smal.core.validation.validate_file(path)` to get the same diagnostics as a list. A valid file returns an empty list. File access errors raise `OSError`.
+
 ## Loading a machine in Python
 
 After installing the package, load a file or pass YAML text to the same structural validator.
@@ -202,7 +220,7 @@ uv run smal --help
 uv run smal --version
 ```
 
-The CLI currently supports help and version output. To run the same checks as CI, use these commands.
+To run the same checks as CI, use these commands.
 
 ```sh
 uv run ruff check src tests

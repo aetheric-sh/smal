@@ -1,0 +1,18 @@
+machine: Counter
+initial: Ready
+events: [tick]
+context:
+  count: {type: int, min: 0, initial: true}
+  other: {type: uint9, initial: 0}
+  flag: {initial: true}
+actions:
+  display:
+    params:
+      - {type: int, name: value, max: 5}
+states:
+  Bad-name: {transitions: []}
+  Ready:
+    transitions:
+      - on: tick
+        guard: 3
+        targt: Ready

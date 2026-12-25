@@ -1,0 +1,3 @@
+expressions.smal:8:31: error[SMAL1102]: Expected ')' to close the expression
+expressions.smal:8:17: note: related location
+expressions.smal:9:31: error[SMAL1101]: Unexpected '/' in expression
