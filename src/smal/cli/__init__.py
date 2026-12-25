@@ -1,5 +1,5 @@
 """Public entry point for the SMAL CLI."""
 
-from .app import main
+from smal.cli.app import main
 
 __all__ = ["main"]

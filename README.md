@@ -161,6 +161,32 @@ Model timer expirations as additional inputs. Include timer activation state and
 - Equivalence under **unbounded** context (rejected at parse time by design)
 - Bugs-by-omission (edge cases absent from the spec — no tool can catch these)
 
+## Loading a machine in Python
+
+After installing the package, load a file or pass YAML text to the same structural validator.
+
+```python
+from smal import Machine
+
+machine = Machine.from_file("examples/counter/counter.smal")
+print(machine.states["Ready"].transitions[0].guard)
+print(machine.span(("states", "Ready", "transitions", 0, "guard")))
+
+other = Machine.from_yaml("""
+machine: Pulse
+initial: Ready
+events: [tick]
+states:
+  Ready:
+    transitions:
+      - on: tick
+""")
+```
+
+The YAML decoder checks syntax and duplicate keys and raises `smal.core.loader.LoadError` on failure. Pydantic validates the document structure and raises `pydantic.ValidationError` with field paths. Expressions remain unparsed scalars. Symbol resolution, domain checks and graph validation are planned.
+
+Use `machine.span(path, key=True)` for a mapping key. Omitted fields have no source span. Use `Machine.model_json_schema()` to inspect the structural schema.
+
 ## Local development
 
 Use Python 3.11 or later and uv. From the repository root, run the following commands to install the locked dependencies and check the CLI.

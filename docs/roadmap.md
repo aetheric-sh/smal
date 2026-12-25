@@ -39,12 +39,14 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 ### M1 — Parser, AST, and diagnostics
 
 - [x] Define immutable source locations, spans, severity levels and structured diagnostics with stable codes and related locations.
-- [ ] Load YAML 1.2 with duplicate-key detection and source locations.
-- [ ] Parse typed constants, fixed-width integers and symbolic bounds and initializers. Test missing bounds on generic `int` variables and parameters.
+- [x] Load YAML 1.2 with duplicate-key detection and source locations.
+- [x] Parse typed constants, fixed-width integers and symbolic bounds and initializers. Test missing bounds on generic `int` variables and parameters.
 - [ ] Parse optional `guards` mappings and inline transition guards using the same expression grammar.
-- [ ] Parse top-level action signatures and require a `transitions` list in each state, including final states.
-- [ ] Build strict Pydantic models and a restricted expression grammar. Reject unknown fields and unbounded context declarations.
-- [ ] Expose parsing through the library and `smal validate`. Add golden diagnostics for invalid fixtures.
+- [x] Parse top-level action signatures and require a `transitions` list in each state, including final states.
+- [x] Build a strict Pydantic AST. Reject unknown fields and unbounded context declarations.
+- [ ] Parse expression scalars into syntax trees using the restricted expression grammar.
+- [x] Expose structural parsing through `Machine.from_file()` and `Machine.from_yaml()` with source maps.
+- [ ] Map structural and expression errors to SMAL diagnostics, expose `smal validate` and add golden diagnostics for invalid fixtures.
 
 **Done when** valid examples parse and diagnostics identify the offending file, line, and column.
 
