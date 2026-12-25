@@ -15,7 +15,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 | M5 | 1–2 weeks | Switch-based C generator |
 | M6 | 1–2 weeks | Behavioral equivalence and v0.1.0 |
 | M7 | 2–3 weeks | Queues, deferral, timers, and C backend options |
-| M8 | 1–2 weeks | Developer tooling and packaging |
+| M8 | Re-estimate | Validation reports, CLI experience, developer tooling and packaging |
 
 ## First release
 
@@ -114,11 +114,32 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M8 — Developer tooling and packaging
 
-- [ ] Add trace capture, `smal replay`, JSON reports, and documented CI exit codes.
+#### Machine validation reports
+
+- [ ] Generate a full report for a machine on stdout or write it to a user-selected file. Support readable text and structured JSON from the same results.
+- [ ] Identify the input file, SMAL version, commands, options and resource limits. Summarize the overall outcome and counts of passed, failed, inconclusive and skipped checks, errors and warnings.
+- [ ] Break down the [verification pipeline](../README.md#pipeline) by stage and individual check. Describe what ran, what it examined and what it found. Include relevant bounds, coverage, diagnostic codes, source locations and replayable counterexamples.
+- [ ] Give each check a PASS, FAIL, INCONCLUSIVE or SKIPPED outcome. Show warnings and errors alongside the outcome so a passing check can still carry warnings. Explain why a check stopped or was skipped, including failed prerequisites.
+- [ ] Test matching file and stdout results for successful runs, warnings, invalid YAML, semantic errors, failed invariants and exhausted exploration budgets. Keep progress and terminal styling out of report files and JSON output.
+
+#### CLI experience
+
+- [ ] Migrate every command to Typer, retaining the individual modules in `src/smal/cli/commands/`. Use Rich consistently for terminal help, diagnostics, progress, tables and report summaries.
+- [ ] Preserve command names, arguments, exit codes and scriptable output, including simulation JSON Lines. Test interactive terminals, redirected output, disabled color and CI. Document exit codes.
+
+#### Interactive simulation study
+
+- [ ] Evaluate a launchable REPL using the existing interpreter. Compare a dedicated `smal repl FILE` command with an interactive mode for `smal simulate`.
+- [ ] Prototype loading a machine once, listing events, dispatching one event at a time, inspecting state and context, resetting and quitting. Show the verdict, changes and ordered effects after each step. Keep the session usable after invalid input.
+- [ ] Compare a scripted session against the same event sequence in batch simulation. Record the usability findings and decide whether to ship the REPL. Shipping it is optional.
+
+#### Developer tools and packaging
+
+- [ ] Add trace capture and `smal replay`.
 - [ ] Add Mermaid, PlantUML, and SVG diagrams and document custom Jinja2 templates.
 - [ ] Build and test installable packages with end-to-end CLI examples.
 
-**Done when** a clean installation can validate, simulate, generate, verify, diagram, and replay a saved failure.
+**Done when** a clean installation can validate, simulate, generate, verify, diagram and replay a saved failure through the Typer CLI. Terminal and file reports agree on every check, CI output remains scriptable and the REPL decision is documented.
 
 ## Future work
 
