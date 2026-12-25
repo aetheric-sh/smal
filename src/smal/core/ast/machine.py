@@ -118,6 +118,7 @@ class Machine(Node):
     constants: dict[Identifier, Constant] = Field(default_factory=dict)
     context: dict[Identifier, Variable] = Field(default_factory=dict)
     guards: dict[Identifier, ExpressionText | bool] = Field(default_factory=dict)
+    invariants: dict[Identifier, ExpressionText | bool] = Field(default_factory=dict)
     actions: dict[Identifier, Action] = Field(default_factory=dict)
     states: dict[Identifier, State] = Field(min_length=1)
     final: Names = Field(default_factory=list)
@@ -130,8 +131,9 @@ class Machine(Node):
     def _expression_fields(self) -> Iterator[tuple[YamlPath, Expression]]:
         for name, constant in self.constants.items():
             yield ("constants", name, "value"), constant.value
-        for name, guard in self.guards.items():
-            yield ("guards", name), guard
+        for section, predicates in (("guards", self.guards), ("invariants", self.invariants)):
+            for name, predicate in predicates.items():
+                yield (section, name), predicate
         for state, definition in self.states.items():
             for index, transition in enumerate(definition.transitions):
                 path = ("states", state, "transitions", index)

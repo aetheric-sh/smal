@@ -190,6 +190,11 @@ class _Lowering(Resolver):
         self.build()
         self.graph()
         machine = self.machine
+        invariants = []
+        for name in sorted(machine.invariants):
+            predicate = self.resolve(machine.expression(("invariants", name)), guard=True)
+            require(predicate.kind, "bool", predicate.span)
+            invariants.append((name, predicate))
         transitions = []
         for state, definition in sorted(machine.states.items()):
             groups = defaultdict(list)
@@ -214,6 +219,7 @@ class _Lowering(Resolver):
             tuple(self.actions.values()),
             tuple(transitions),
             tuple(self.warnings),
+            tuple(invariants),
         )
 
 

@@ -55,6 +55,14 @@ The Python API accepts `lower(machine, search_limit=10000)`. The limit counts re
 
 `MachineIR` uses declared names as stable identifiers. State, event and declaration tables use sorted names. Transitions are grouped by source and event with the fallback last. Omitted targets resolve to the source state. Constant references become typed literals and guard references carry definition and use locations. The IR retains effective domains and requested representations, simultaneous updates and ordered effect calls. Source spans and warnings are metadata and do not participate in IR equality.
 
+## Exhaustive exploration
+
+The checker starts from the initial configuration and traverses reachable configurations breadth first. A configuration is identified by its state and complete context. Emitted effects and the input history do not affect future dispatch. Check [invariants](language.md#invariants) on first processing each configuration, including final states. Attempt every event even if it has no transition. An accepted self-transition prevents deadlock.
+
+The present language has no internal dispatch loop. Each input evaluates finitely many pure guards, selects at most one transition and performs a finite list of assignments and calls. Termination follows from this structure and acyclic expression dependencies. The queue extensions below will require additional runtime and verification checks.
+
+The predecessor recorded on first discovery gives a shortest input path. An initial violation has an empty trace. A range failure includes the triggering input. A state proven unreachable after exhaustive search has no replay trace. The checker reports **PASS** only after processing all reachable configurations and inputs. A proven violation yields **FAIL**. Reaching an exploration limit without a violation yields **INCONCLUSIVE**, even if no problem has appeared so far.
+
 ## Reference traces
 
 Start each file from a fresh machine and feed the rows in order. Each row records the input, verdict, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.

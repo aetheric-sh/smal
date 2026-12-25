@@ -16,6 +16,7 @@ Use case-sensitive identifiers matching `[A-Za-z_][A-Za-z0-9_]*`. Reserve `true`
 | `constants` | Optional mapping of names to compile-time declarations, empty by default |
 | `context` | Optional mapping of variable names to declarations, empty by default |
 | `guards` | Optional mapping of names to Boolean expressions, empty by default |
+| `invariants` | Optional mapping of diagnostic labels to Boolean expressions |
 | `actions` | Optional mapping of action names to signatures, empty by default |
 | `states` | Nonempty mapping of state names to state definitions |
 | `final` | Optional list of distinct declared final states, empty by default |
@@ -91,8 +92,19 @@ The second guard is equivalent to `guard: waiting and mode == idle`. You can als
 
 - Each declaration must be a pure Boolean expression. It can reference other guards in any declaration order.
 - Reject unknown names and direct or indirect cycles, including in unused declarations. For a cycle, report the reference chain and source locations.
-- Guard names are available only in guard declarations and transition guards. Updates and action arguments use ordinary value expressions.
+- Guard names are available in guard declarations, transition guards and invariants. Updates and action arguments use ordinary value expressions.
 - The [`else` fallback](#fallback-guards) is valid only as a complete transition guard.
+
+## Invariants
+
+An invariant describes a condition that must hold initially and after every completed dispatch, including entry into a final state. Each label is an identifier local to the invariant mapping. Labels appear in diagnostics and cannot be referenced as values.
+
+```yaml
+invariants:
+  payment_required: not sent or paid
+```
+
+This example requires Boolean variables `sent` and `paid`. Conditions may also reference constants, enum members and named guards. The `else` fallback is invalid here. `smal validate` resolves and type-checks these expressions. `smal check` evaluates them on reachable configurations. They never enable or suppress a transition.
 
 ## Action declarations
 
@@ -186,7 +198,7 @@ Only final states may have empty transition lists. Every final state must have a
 
 ## Expressions
 
-An expression is a Boolean or integer scalar or a string containing the grammar below. Quote expressions containing YAML punctuation when needed. A bare identifier resolves to a constant, a context variable, an enum member or, in guard expressions only, a named guard. There are no calls, assignments or host-language expressions.
+An expression is a Boolean or integer scalar or a string containing the grammar below. Quote expressions containing YAML punctuation when needed. A bare identifier resolves to a constant, a context variable, an enum member or, in guards and invariants, a named guard. There are no calls, assignments or host-language expressions.
 
 ```text
 expression = conjunction ("or" conjunction)*

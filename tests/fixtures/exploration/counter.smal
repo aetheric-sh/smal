@@ -1,0 +1,26 @@
+machine: BoundedCounter
+initial: Counting
+events: [increment, reset]
+context:
+  count: {type: uint8, max: 3, initial: 0}
+guards:
+  below_limit: count < 3
+invariants:
+  within_limit: below_limit or count == 3
+states:
+  Counting:
+    transitions:
+      - on: increment
+        guard: count < 2
+        update: {count: count + 1}
+      - on: increment
+        guard: else
+        target: Full
+        update: {count: 3}
+      - on: reset
+        update: {count: 0}
+  Full:
+    transitions:
+      - on: reset
+        target: Counting
+        update: {count: 0}

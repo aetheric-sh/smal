@@ -76,10 +76,10 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M4 — State-space estimates and exhaustive exploration
 
-- [ ] Expose the [state-space estimate](../README.md#state-space-estimate) through `smal analyze` and run it before exhaustive checks.
-- [ ] Implement breadth-first search (BFS) for `smal check`. Record predecessors, reachable configurations, and coverage of every modeled input.
-- [ ] Check invariants, semantic reachability, deadlocks in nonfinal configurations, and dispatch termination. Emit replayable counterexamples and return INCONCLUSIVE on resource exhaustion.
-- [ ] Generate small bounded machines with Hypothesis. Check that observed configuration counts stay within the estimated bounds.
+- [x] Expose the [state-space estimate](../README.md#state-space-estimate) through `smal analyze` and run it before exhaustive checks.
+- [x] Implement breadth-first search (BFS) for `smal check`. Record predecessors, reachable configurations, and coverage of every modeled input.
+- [x] Check invariants, semantic reachability, deadlocks in nonfinal configurations, and dispatch termination. Emit replayable counterexamples and return INCONCLUSIVE on resource exhaustion.
+- [x] Generate small bounded machines with Hypothesis. Check that observed configuration counts stay within the estimated bounds.
 
 **Done when** a counter with states counting and full, values 0–3, and inputs increment and reset visits four reachable configurations and checks eight dispatches. Failing fixtures produce shortest input traces.
 

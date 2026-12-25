@@ -1,0 +1,14 @@
+machine: Gate
+initial: Start
+events: [advance, shortcut]
+states:
+  Start:
+    transitions:
+      - {on: advance, target: Middle}
+      - {on: shortcut, target: Stuck}
+  Middle:
+    transitions:
+      - {on: advance, target: Stuck}
+  Stuck:
+    transitions:
+      - {on: advance, guard: false}

@@ -1,0 +1,16 @@
+machine: Delivery
+initial: Waiting
+final: [Delivered]
+events: [deliver]
+context:
+  paid: {type: bool, initial: false}
+  sent: {type: bool, initial: false}
+invariants:
+  payment_required: not sent or paid
+states:
+  Waiting:
+    transitions:
+      - on: deliver
+        target: Delivered
+        update: {sent: true}
+  Delivered: {transitions: []}

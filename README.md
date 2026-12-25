@@ -167,7 +167,7 @@ Model timer expirations as additional inputs. Include timer activation state and
 uv run smal validate examples/counter/counter.smal
 ```
 
-The command checks YAML, machine structure, expression syntax and semantics. It resolves declarations, checks types and ranges, validates structural reachability and rejects overlapping guards. An overlap diagnostic includes a context valuation that enables both transitions. Exploration of reachable runtime configurations comes later.
+The command checks YAML, machine structure, expression syntax and semantics. It resolves declarations, checks types and ranges, validates structural reachability and rejects overlapping guards. An overlap diagnostic includes a context valuation that enables both transitions. Use `smal check` to explore reachable runtime configurations.
 
 | Exit status | Meaning |
 | --- | --- |
@@ -248,6 +248,36 @@ for step in simulate(ir, ["push", "coin", "push"]):
 ```
 
 Each call to `simulate` starts a fresh run. Use `dispatch` to continue from an immutable configuration. An unknown event raises `ValueError`. A failed bounds check raises `RangeError` and leaves the input configuration unchanged.
+
+## Exploring a machine
+
+```sh
+uv run smal analyze tests/fixtures/exploration/counter.smal
+uv run smal check tests/fixtures/exploration/counter.smal
+```
+
+The [two-state counter](tests/fixtures/exploration/counter.smal) has eight possible state and context combinations. Only four are reachable. Checking both events at each of those four configurations takes eight dispatches. A theoretical bound above the configured limit does not prevent exploration.
+
+`smal analyze` prints the reference bounds without exploring. `smal check` prints the same bounds first, then checks [invariants](docs/language.md#invariants), deadlocks, runtime range errors and state reachability. It reports per-event counts including refusals. For a behavioral violation it prints a replay command or identifies an initial failure. Simulation reproduces the observations. The checker evaluates the properties.
+
+| Result | Exit status | Meaning |
+| --- | --- | --- |
+| PASS | 0 | All reachable configurations and inputs checked successfully |
+| FAIL | 1 | A violation was found. Invalid machines also exit with 1 before exploration. |
+| INCONCLUSIVE | 3 | Exploration stopped without a conclusion |
+
+Invalid arguments and file access errors exit with 2. Defaults are `--max-configurations 100000` and `--max-dispatches 1000000`. Optionally supply `--timeout SECONDS` as a positive integer. The exploration deadline is checked between dispatches and excludes validation.
+
+```python
+from smal import Machine
+from smal.core.exploration import check, estimate
+from smal.core.semantics import lower
+
+ir = lower(Machine.from_file("examples/counter/counter.smal"))
+print(estimate(ir).configurations)
+result = check(ir)
+print(result.status, len(result.predecessors), result.dispatches)
+```
 
 ## Local development
 

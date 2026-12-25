@@ -88,3 +88,4 @@ class MachineIR:
     actions: tuple[Action, ...]
     transitions: tuple[Transition, ...]
     warnings: tuple[Diagnostic, ...] = field(compare=False)
+    invariants: tuple[tuple[str, Expression], ...] = ()

@@ -92,6 +92,15 @@ def _evaluate(expression: Expression, context: dict[str, Value]) -> Value:
     return memo[id(expression)]
 
 
+def violated_invariant(machine: MachineIR, configuration: Configuration) -> str | None:
+    """Return the first failed invariant label, if any."""
+    context = dict(configuration.context)
+    for name, predicate in machine.invariants:
+        if not _evaluate(predicate, context):
+            return name
+    return None
+
+
 def _checked(binding: Binding, expr: Expression, context: dict[str, Value]) -> Value:
     value = _evaluate(expr, context)
     domain = binding.domain
