@@ -1,14 +1,24 @@
 """Command-line reporting for machine validation."""
 
 import sys
+from argparse import Namespace
 from pathlib import Path
 
 from smal.core.diagnostics import Severity
 from smal.core.validation import validate_file
 
 
-def validate(path: Path) -> int:
+def register(commands) -> None:
+    """Register the validate subcommand and its handler."""
+    description = "Check YAML, machine structure, expressions and semantics"
+    parser = commands.add_parser("validate", help=description, description=description)
+    parser.add_argument("path", type=Path, metavar="FILE", help="SMAL machine file")
+    parser.set_defaults(handler=run)
+
+
+def run(args: Namespace) -> int:
     """Return 0 for success, 1 for invalid input and 2 for file access errors."""
+    path = args.path
     try:
         diagnostics = validate_file(path)
     except OSError as error:
