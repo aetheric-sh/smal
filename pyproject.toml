@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "smal-lang"
 version = "0.6.6"
-description = "State Machine Abstraction Language (SMAL) is a YAML-based description language for simple, robust and debuggable state machines."
+description = "State Machine Abstraction Language (SMAL) is a YAML-based external Domain Specific Language (DSL) for defining extended finite state machines (EFSMs)."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

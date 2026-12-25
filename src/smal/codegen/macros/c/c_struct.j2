@@ -1,8 +1,0 @@
-{% macro c_struct(struct_spec) %}
-typedef {{ '__packed struct' if struct_spec.packed else 'struct' }}
-{
-{% for field in struct_spec.fields %}
-    {{ field | c_field_decl }}; // {{ field.description }}
-{% endfor %}
-} {{ struct_spec.name | c_type_name }};
-{% endmacro %}

@@ -1,0 +1,105 @@
+# SMAL implementation roadmap
+
+The first release targets a bounded counter that can be parsed, simulated, compiled to C, and exhaustively verified against an independent Python interpreter. The [README](../README.md) defines the intended language and verification guarantees.
+
+Estimates assume one developer working full time. Each milestone includes tests and documentation. The checkboxes track completion.
+
+| Milestone | Estimate | Deliverable |
+| --- | --- | --- |
+| M0 | 3–5 days | Language and execution semantics |
+| M1 | 1 week | Parser, AST, diagnostics |
+| M2 | 1–2 weeks | Semantic validation and normalized IR |
+| M3 | 1 week | Reference interpreter and simulation |
+| M4 | 1 week | State-space estimates and exhaustive exploration |
+| M5 | 1–2 weeks | Switch-based C generator |
+| M6 | 1–2 weeks | Behavioral equivalence and v0.1.0 |
+| M7 | 2–3 weeks | Queues, deferral, timers, and C backend options |
+| M8 | 1–2 weeks | Developer tooling and packaging |
+
+## First release
+
+### M0 — Language and execution semantics
+
+- [ ] Write language and semantics documents with turnstile, counter, and traffic light examples.
+- [ ] Specify bounded booleans, integers, enums, guard expressions, arithmetic, overflow, transition selection, update ordering, refusal, and observable actions.
+- [ ] Define queue overflow, deferral, replay, and a runtime termination policy suitable for fixed-memory C. Distinguish machine errors from verification resource limits.
+
+**Done when** each example has a hand-authored trace with unambiguous verdicts, states, context values, and ordered effects.
+
+### M1 — Parser, AST, and diagnostics
+
+- [ ] Set up the Python package and test suite. Load YAML 1.2 with duplicate-key detection and source locations.
+- [ ] Build strict Pydantic models and a restricted expression grammar. Reject unknown fields and unbounded context declarations.
+- [ ] Expose parsing through the library and `smal validate`. Add golden diagnostics for invalid fixtures.
+
+**Done when** valid examples parse and diagnostics identify the offending file, line, and column.
+
+### M2 — Semantic validation and normalized IR
+
+- [ ] Resolve symbols, type-check expressions, validate bounds, and check the transition graph against the [pre-checks](../README.md#pre-checks-step-1-detail).
+- [ ] Check guard overlap over finite domains. Report a witness when two transitions can fire for the same input.
+- [ ] Lower the AST into an immutable intermediate representation (IR) with stable identifiers and source mappings. Defer equivalent-state warnings until behavioral analysis is available.
+
+**Done when** valid fixtures lower deterministically and invalid fixtures exercise each implemented diagnostic.
+
+### M3 — Reference interpreter and simulation
+
+- [ ] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, verdict, and ordered action records.
+- [ ] Add programmatic sequence execution and `smal simulate`. Keep host I/O outside the interpreter.
+
+**Done when** the interpreter matches the M0 traces, including refusal and boundary values.
+
+### M4 — State-space estimates and exhaustive exploration
+
+- [ ] Expose the [state-space estimate](../README.md#state-space-estimate) through `smal analyze` and run it before exhaustive checks.
+- [ ] Implement breadth-first search (BFS) for `smal check`. Record predecessors, reachable configurations, and coverage of every modeled input.
+- [ ] Check invariants, semantic reachability, deadlocks, and dispatch termination. Emit replayable counterexamples and return INCONCLUSIVE on resource exhaustion.
+- [ ] Generate small bounded machines with Hypothesis. Check that observed configuration counts stay within the estimated bounds.
+
+**Done when** a counter with states counting and full, values 0–3, and inputs increment and reset visits four reachable configurations and checks eight dispatches. Failing fixtures produce shortest input traces.
+
+### M5 — Switch-based C generator
+
+- [ ] Lower the IR into a C rendering model and render deterministic headers and source with Jinja2 via `smal generate`.
+- [ ] Use caller-owned storage, explicit integer widths, and defined arithmetic. Keep generated machines independent and allocation-free.
+- [ ] Compile with strict warnings and run the M0 traces against generated C.
+
+**Done when** repeated builds produce byte-identical generated source and all example traces pass in C.
+
+### M6 — Behavioral equivalence and v0.1.0
+
+- [ ] Build a test harness to restore and inspect complete C configurations and capture action records.
+- [ ] Implement `smal verify`. Compare initial configurations, then explore reachable reference and target pairs under every modeled input.
+- [ ] Compare verdicts, state, context, ordered actions and arguments, and errors. Repeat against a standalone sanitizer build.
+- [ ] Test the checker with deliberately incorrect guards, updates, targets, verdicts, and action ordering. Run generated small machines through the pipeline in CI.
+
+**Release when** the counter and other supported examples pass the full [verification pipeline](../README.md#pipeline), seeded defects yield replayable failures, and incomplete searches never report PASS.
+
+## After v0.1.0
+
+### M7 — Extended event semantics and C options
+
+- [ ] Add internal raises, bounded FIFO queues, and run-to-completion dispatch. Test self-raising loops, queue overflow, and preservation of the original verdict.
+- [ ] Add bounded deferral and replay, then timer activation, cancellation, and expiration inputs.
+- [ ] Extend estimates, snapshots, and equivalence comparisons for every new configuration component. Check repeated internal configurations during dispatch.
+- [ ] Add table-driven C generation and optional debug hooks.
+
+**Done when** each feature passes interpreter and C tests, both backends pass equivalence checks, and release builds omit debug hooks.
+
+### M8 — Developer tooling and packaging
+
+- [ ] Add trace capture, `smal replay`, JSON reports, and documented CI exit codes.
+- [ ] Add Mermaid, PlantUML, and SVG diagrams and document custom Jinja2 templates.
+- [ ] Build and test installable packages with end-to-end CLI examples.
+
+**Done when** a clean installation can validate, simulate, generate, verify, diagram, and replay a saved failure.
+
+## Future work
+
+- General liveness checks using cycle analysis and explicit fairness assumptions
+- Equivalent-state warnings and optional minimization using Hopcroft's algorithm where applicable
+- Hierarchical state machines
+- Asynchronous and parallel states
+- Cross-machine communication and cooperation
+- Protocol mode with explicit communication channels
+- C++ and Rust code generation

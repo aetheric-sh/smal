@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/jbaileydev/smal/master/src/assets/smal_logo.svg" width="300">
+  <img src="https://raw.githubusercontent.com/jbaileydev/smal/master/docs/assets/smal_logo.svg" width="300">
 </h1><br>
 
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/smal-lang)](https://pypi.org/project/smal-lang/)
@@ -12,71 +12,132 @@
 [![Dependabot](https://img.shields.io/badge/dependabot-active-brightgreen?logo=dependabot)](https://github.com/aetheric-sh/smal/security/dependabot)
 [![DSL YAML](https://img.shields.io/badge/DSL-YAML-blue)](https://github.com/aetheric-sh/smal)
 
-**SMAL (State Machine Abstraction Language)** is a compact, human‑readable YAML DSL for defining fully functional state machines that are:
+**SMAL (State Machine Abstraction Language)** is a YAML-based external Domain Specific Language (DSL) for defining extended finite state machines (EFSMs).
 
-- **Simple** — easy to write, easy to read  
-- **Robust** — validated, structured, and type‑safe  
-- **Debuggable** — designed for real firmware workflows  
+See the [implementation roadmap](docs/roadmap.md) for release scope and milestones.
 
-A `.smal` file describes your entire state machine — states, events, transitions, commands, messages, and error handling — in a clean, declarative format. From that single source of truth, SMAL can generate:
+## Example
 
-- **C, C++, and Rust firmware code**
-- **A complete SVG state machine diagram**
-- **Debug structures** for introspection and tooling
-- **Human-readable reports** for developers and QA
+*(Placeholder — to be added once the DSL syntax is finalized.)*
 
-SMAL is built for embedded systems, audio devices, wearables, robotics, and any environment where clarity, determinism, and debuggability matter.
+## Specification
 
-SMAL also ships an interactive REPL CLI (`smal`) for working with your state machines directly from the terminal — load and validate `.smal` files, generate code and diagrams on demand, and connect to a live device to send messages and run scripted command sequences against it.
+- Declarative, YAML-based text DSL for defining extended finite state machines
+- Prioritizes simplicity and readability while supporting the feature set below
+- Parsable to an Abstract-Syntax-Tree (AST) for code generation and internal validation
+- All DSL constructs represented in-memory by pydantic models for automatic validation
 
-# ✨ Features
+### Features
 
-### 🧩 YAML-based DSL  
-Define states, events, transitions, actions, etc. in a clean, expressive format.
+- Event-driven transitions
+- Deferrable events
+- Guards
+- Actions
+- Context variables (bounded, with in-transition memory updates)
+- Timeouts / Timers
+- Simulation
+- Hierarchical state machines *(roadmap)*
+- Asynchronous / parallel states *(roadmap)*
+- Cross-machine communication / cooperation *(roadmap)*
 
-### 🔧 Multi-language code generation  
-Generate firmware-ready code in **C**. **C++** and **Rust** planned for future release.
+### Design Invariants
 
-### 🖼️ SVG diagram generation  
-Produce a polished, auto‑layout state machine diagram directly from your `.smal` file.
+- **Run-to-completion semantics**: On successful completion, dispatch drains pending events in FIFO order before returning. Deferred events wait until eligible for replay.
+- **Refusal-as-a-verdict**: A completed dispatch reports whether the original input was consumed. Follow-up events do not overwrite that verdict.
+- **Bounded context only**: All context variables must have a finite, declared domain. Unbounded types are rejected at parse time.
+- **Bounded queues**: The DSL declares fixed capacities for pending and deferred events. Queue overflow is a runtime error distinct from refusal.
+- **Dispatch termination**: A bounded queue can still loop forever if each event raises its successor. Verification checks for repeated complete internal configurations during deterministic dispatch. The runtime must also guard against nontermination and report a distinct error.
 
-### 🐞 Debug-friendly  
-SMAL includes a structured debug layout that maps cleanly to firmware and tooling.
+### Updates, raises, and actions
 
-### 📬 Generic Messaging
-A simple interface for defining how to communicate with your embedded device is provided so you can add comms directly to the REPL!
+Only DSL **updates** modify machine context. **Raises** enqueue internal events. **Actions** expose ordered effects to the host, including their arguments. Host callbacks cannot mutate machine state or reenter dispatch. Feedback enters through explicit inputs or modeled, bounded results. This lets the interpreter and generated code compare effect traces without performing real I/O.
 
-### 📝 Scripting
-Want to write structured sequences of messages that you can send with a single command? SMAL provides that with an easy, YAML-based script structure (`*.smalscr`) that works seamlessly with your messaging paradigm of choice.
+## Codegen
 
-### 🛠️ Extensible  
-Add custom generators, validators, or analysis tools.
+- **Template-driven**: Jinja2 provides boilerplate templates for supported target languages with the option for users to roll their own
+- **Supported target**: C (first target for exhaustive equivalence testing)
+- **Roadmap targets**: C++, Rust
+- **Zero dynamic allocation**: No `malloc`/`new` (or equivalent) at runtime. Static allocation at build time is permitted.
+- **Table-driven or switch-based**: User-configurable. Tables are easier to diagram and reason about; switches are faster and less memory-intensive.
+- **Optional debug hooks**: Compile out of release builds via preprocessor / feature flags
 
-# 📦 Installation
+## Testing
 
-```bash
-pip install smal-lang
-```
+> Successful exhaustive verification establishes observational equivalence between the reference semantics and the tested generated implementation for all reachable configurations and modeled input sequences, subject to the declared execution assumptions.
 
-Or, using [uv](https://docs.astral.sh/uv/):
+### State-space estimate
 
-```bash
-uv tool install smal-lang   # install the `smal` CLI globally
-uv add smal-lang            # or add it as a project dependency
-```
+Before exhaustive exploration, report an upper bound on the number of reference configurations. Multiply the state count by the sizes of all context domains, queue domains, timer domains, and any other persistent control domains. Count each component once.
 
-# 🚀 Quick Start
+For an ordered queue of capacity `k` with `E` distinct possible entries (including payloads), the domain size is `sum(E^i for i = 0..k)`, including the empty queue. For example, two states, a counter in 0–3, and a queue of capacity two with two event types give at most `2 × 4 × (1 + 2 + 4) = 56` configurations.
 
-Try it with one of the bundled examples in [`src/examples`](src/examples):
+Report the product-machine bound separately as the product of the reference and target bounds. Reachability can reduce both counts considerably. These estimates do not include intermediate steps within a dispatch.
 
-```bash
-smal
-smal> machine load src/examples/simple/simple.smal
-smal> diagram ./out
-```
+### Pipeline
 
-This loads the machine and renders `out/simple_state_machine_diagram.svg`. Run `code generate <template> -o <output_dir>` to generate firmware code from the same file.
+| Step | What | Catches |
+| ------ | ------ | --------- |
+| 1. Pre-checks | Validate the AST and resolve references | Malformed specifications |
+| 2. State-space estimate | Report theoretical bounds before exploration | Potential resource limits |
+| 3. Property checks | Explore reachable configurations and check dispatch termination | Invariant violations, unreachable states, deadlocks, internal cycles |
+| 4. Generate and compile | Emit C and build with strict flags such as `-Wall -Wextra -Werror -Wconversion -Wsign-compare -pedantic` | Compile errors and unsafe conversions |
+| 5. BFS equivalence | Explore reachable pairs of configurations under every modeled input | Differences in verdicts, state, context, ordered effects, queues, timers, or errors |
+| 6. Sanitizers | Repeat equivalence checks with ASan and UBSan | Detectable memory and arithmetic errors |
+| 7. Determinism diff | Generate twice and compare artifacts byte for byte | Non-deterministic output |
 
-# 📄 License
+Report **PASS** only after exhaustive completion, **FAIL** for a detected violation, and **INCONCLUSIVE** when resource limits prevent completion. Include a shortest replayable input trace for behavioral counterexamples.
 
-MIT — see [LICENSE](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release history.
+Initial property checks cover reachability, invariants, deadlock freedom, and dispatch termination. General liveness properties require analysis of infinite executions and explicit fairness assumptions. They are deferred to the [roadmap](docs/roadmap.md#future-work).
+
+### Test strategy
+
+- **Unit tests** cover parsing, expressions, validation rules, and runtime operations.
+- **Golden tests** compare diagnostics, hand-authored execution traces, and generated files against reviewed fixtures.
+- **Property-based tests** use Hypothesis to generate small bounded machines and edge cases.
+- **Differential tests** run the independent reference interpreter and compiled target on the same inputs. Deliberately faulty targets test whether the checker detects mismatches.
+
+### Pre-checks (Step 1 Detail)
+
+| Check | Severity |
+| ------- | ---------- |
+| Exactly one initial state with ≥ 1 outgoing transition | Error |
+| All states structurally reachable from initial state | Error |
+| No dead states (every reachable state has ≥ 1 outgoing transition) | Error |
+| No ambiguous transitions (deterministic dispatch) | Error |
+| No redundant / equivalent states | Warning |
+| State names are unique | Error |
+| All transition targets are declared states | Error |
+| All transition events are declared events | Error |
+| Context types are all bounded | Error |
+| Initial context values are in bounds | Error |
+| Every transition's context update produces a value within bounds | Error (if statically checkable) / Warning |
+| No undefined context reads | Error |
+| Context variable names are unique | Error |
+| No duplicate transition definitions | Error |
+| State, event, and context variable names don't collide | Error |
+| No self-referential guards | Error |
+
+Pre-checks report source locations. Structural checks inspect the transition graph. Exploration then accounts for guards and updates to determine actual reachability and whether any reachable configuration refuses every input.
+
+### Timers & Deferrable Events in the Equivalence Check
+
+Model timer expirations as additional inputs. Include timer activation state and bounded queue contents in each configuration. Check expiration eligibility and deferred-event replay in both implementations. This covers modeled event sequences, without proving wall-clock timing or eventual delivery.
+
+### What this does *not* cover
+
+- Correctness of the reference interpreter, host callbacks, or physical I/O
+- Absence of every form of undefined behavior, even after sanitizer runs
+- Proof that the **codegen function itself** is correct for all possible inputs (would require formally verifying the generator)
+- Equivalence under **unbounded** context (rejected at parse time by design)
+- Bugs-by-omission (edge cases absent from the spec — no tool can catch these)
+
+## Tooling
+
+- **Diagramming**: SVG, PlantUML, Mermaid
+- **Simulation / test harness**: CLI step-through simulation, programmatic simulation of event sequences, sequential playback (capture a known bug as an event sequence and replay it)
+- **CLI-first**: Everything available as one-shot CLI commands — usable as a shell tool and in CI
+- **Diff/merge**: Structural diff via `git diff` on the YAML source
+
+## Roadmap
+
+See the [implementation roadmap](docs/roadmap.md) for milestones, release criteria, and future work.
