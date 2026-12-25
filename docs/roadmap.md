@@ -38,6 +38,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M1 — Parser, AST, and diagnostics
 
+- [x] Define immutable source locations, spans, severity levels and structured diagnostics with stable codes and related locations.
 - [ ] Load YAML 1.2 with duplicate-key detection and source locations.
 - [ ] Parse typed constants, fixed-width integers and symbolic bounds and initializers. Test missing bounds on generic `int` variables and parameters.
 - [ ] Parse optional `guards` mappings and inline transition guards using the same expression grammar.
