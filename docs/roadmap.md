@@ -27,15 +27,21 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 ### M0 — Language and execution semantics
 
-- [ ] Write language and semantics documents with turnstile, counter, and traffic light examples.
-- [ ] Specify bounded booleans, integers, enums, guard expressions, arithmetic, overflow, transition selection, update ordering, refusal, and observable actions.
-- [ ] Define queue overflow, deferral, replay, and a runtime termination policy suitable for fixed-memory C. Distinguish machine errors from verification resource limits.
+See the [language draft](language.md) and [execution rules and traces](semantics.md).
+
+- [x] Write language and semantics documents with turnstile, counter, and traffic light examples.
+- [x] Define [fixed-width integers](language.md#integer-bounds) and [typed constants](language.md#constants) for the first release.
+- [x] Specify bounded booleans, integers, enums, guard expressions, arithmetic, overflow, transition selection, update ordering, refusal, and observable actions.
+- [x] Define queue overflow, deferral, replay, and a runtime termination policy suitable for fixed-memory C. Distinguish machine errors from verification resource limits.
 
 **Done when** each example has a hand-authored trace with unambiguous verdicts, states, context values, and ordered effects.
 
 ### M1 — Parser, AST, and diagnostics
 
 - [ ] Load YAML 1.2 with duplicate-key detection and source locations.
+- [ ] Parse typed constants, fixed-width integers and symbolic bounds and initializers. Test missing bounds on generic `int` variables and parameters.
+- [ ] Parse optional `guards` mappings and inline transition guards using the same expression grammar.
+- [ ] Parse top-level action signatures and require a `transitions` list in each state, including final states.
 - [ ] Build strict Pydantic models and a restricted expression grammar. Reject unknown fields and unbounded context declarations.
 - [ ] Expose parsing through the library and `smal validate`. Add golden diagnostics for invalid fixtures.
 
@@ -43,7 +49,12 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 ### M2 — Semantic validation and normalized IR
 
+- [ ] Evaluate constants before resolving domains. Test forward references, cycles, runtime reads, signed and unsigned limits, and narrowing. Preserve effective bounds and requested widths in the IR.
 - [ ] Resolve symbols, type-check expressions, validate bounds, and check the transition graph against the [pre-checks](../README.md#pre-checks-step-1-detail).
+- [ ] Resolve action calls against declarations. Check positional argument counts, types and bounds after simultaneous updates.
+- [ ] Validate optional final states and preserve their membership in the IR. Reject unknown, duplicate or initial final states and inconsistent outgoing transitions.
+- [ ] Resolve named guards before overlap checks. Test forward references, composition, name collisions, unknown names, non-Boolean definitions, cycles and equivalence with inline guards.
+- [ ] Validate fallback groups and [normalize `else` guards](semantics.md#guard-normalization). Test reordered transitions, unrelated events, duplicate and standalone fallbacks, and conflicts with unconditional transitions.
 - [ ] Check guard overlap over finite domains. Report a witness when two transitions can fire for the same input.
 - [ ] Lower the AST into an immutable intermediate representation (IR) with stable identifiers and source mappings. Defer equivalent-state warnings until behavioral analysis is available.
 
@@ -52,6 +63,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 ### M3 — Reference interpreter and simulation
 
 - [ ] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, verdict, and ordered action records.
+- [ ] Test both [review outcomes](../examples/review/review.smal) and refusal after completion.
 - [ ] Add programmatic sequence execution and `smal simulate`. Keep host I/O outside the interpreter.
 
 **Done when** the interpreter matches the M0 traces, including refusal and boundary values.
@@ -60,7 +72,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 - [ ] Expose the [state-space estimate](../README.md#state-space-estimate) through `smal analyze` and run it before exhaustive checks.
 - [ ] Implement breadth-first search (BFS) for `smal check`. Record predecessors, reachable configurations, and coverage of every modeled input.
-- [ ] Check invariants, semantic reachability, deadlocks, and dispatch termination. Emit replayable counterexamples and return INCONCLUSIVE on resource exhaustion.
+- [ ] Check invariants, semantic reachability, deadlocks in nonfinal configurations, and dispatch termination. Emit replayable counterexamples and return INCONCLUSIVE on resource exhaustion.
 - [ ] Generate small bounded machines with Hypothesis. Check that observed configuration counts stay within the estimated bounds.
 
 **Done when** a counter with states counting and full, values 0–3, and inputs increment and reset visits four reachable configurations and checks eight dispatches. Failing fixtures produce shortest input traces.
@@ -68,6 +80,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 ### M5 — Switch-based C generator
 
 - [ ] Lower the IR into a C rendering model and render deterministic headers and source with Jinja2 via `smal generate`.
+- [ ] Test exact-width storage, folded constants, safe widened intermediates and diagnostics for unsupported ranges.
 - [ ] Use caller-owned storage, explicit integer widths, and defined arithmetic. Keep generated machines independent and allocation-free.
 - [ ] Compile with strict warnings and run the M0 traces against generated C.
 
@@ -105,8 +118,9 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 - General liveness checks using cycle analysis and explicit fairness assumptions
 - Equivalent-state warnings and optional minimization using Hopcroft's algorithm where applicable
-- Hierarchical state machines
-- Asynchronous and parallel states
+- Consider choice and junction syntax if it simplifies real machines. Keep pseudostates out of the canonical IR. Require normalization to preserve guard timing, updates, ordered effects and verdicts.
+- Consider history and entry/exit points alongside hierarchical state machines.
+- Consider fork and join semantics alongside asynchronous and parallel states.
 - Cross-machine communication and cooperation
 - Protocol mode with explicit communication channels
 - C++ and Rust code generation

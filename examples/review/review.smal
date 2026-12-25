@@ -1,0 +1,17 @@
+machine: Review
+initial: Pending
+final: [Approved, Rejected]
+events: [approve, reject]
+actions:
+  publish: {}
+states:
+  Pending:
+    transitions:
+      - on: approve
+        target: Approved
+        actions:
+          - call: publish
+      - on: reject
+        target: Rejected
+  Approved: {transitions: []}
+  Rejected: {transitions: []}

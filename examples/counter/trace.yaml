@@ -1,0 +1,7 @@
+- {input: decrement, verdict: refused, state: Ready, context: {count: 0}, effects: []}
+- {input: increment, verdict: accepted, state: Ready, context: {count: 1}, effects: [[display, 1]]}
+- {input: increment, verdict: accepted, state: Ready, context: {count: 2}, effects: [[display, 2]]}
+- {input: increment, verdict: refused, state: Ready, context: {count: 2}, effects: []}
+- {input: decrement, verdict: accepted, state: Ready, context: {count: 1}, effects: [[display, 1]]}
+- {input: reset, verdict: accepted, state: Ready, context: {count: 0}, effects: [[display, 0]]}
+- {input: reset, verdict: accepted, state: Ready, context: {count: 0}, effects: [[display, 0]]}

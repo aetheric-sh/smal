@@ -16,7 +16,7 @@ YAML → AST → semantic validation → canonical IR
 | Canonical intermediate representation (IR) | Core | Resolved symbols, bounded types, typed expressions, normalized transitions, and execution order |
 | Target model | Language backend | Target identifiers, declarations, expressions, ordered statements, and dispatch structure ready for rendering |
 
-Code generation starts at the canonical IR. The reference interpreter consumes the same IR independently so that it can check the behavior of compiled output without relying on backend translation logic.
+Code generation starts at the canonical IR. Core [normalizes fallback guards](../../../docs/semantics.md#guard-normalization) into Boolean expressions. Backends receive no pseudostates or special `else` guards. The reference interpreter consumes the same IR independently so that it can check the behavior of compiled output without relying on backend translation logic.
 
 ## Proposed package layout
 
@@ -44,9 +44,11 @@ Add future language packages alongside `c/`. Start with C-specific emitters and 
 
 A backend takes a validated machine and generation options, builds a target model, and renders a deterministic set of named files. Unsupported constructs should produce diagnostics tied to the original source location.
 
+Use [resolved constants and bounds](../../../docs/semantics.md#compile-time-evaluation) from core. Emit constants as target-safe literals or compile-time definitions. Map explicit widths to the corresponding C `intN_t` or `uintN_t` for context and action parameters. Infer storage for generic `int` from its effective bounds. Select arithmetic types independently and widen operands before an operation when necessary. Diagnose unsupported widths or intermediate ranges at the source expression.
+
 1. **Map identifiers and types.** Assign stable names, handle reserved words and collisions, and select types for both stored values and intermediate results.
 2. **Emit expressions.** Recursively translate literals, variable references, and unary and binary operations. Preserve grouping, short-circuit behavior, signedness, and the DSL's arithmetic rules.
-3. **Emit statements.** Implement context updates, state changes, event raises, and action calls in the order specified by the IR. Keep queue operations and host effects out of guard evaluation.
+3. **Emit statements.** Derive typed effect records from declared action signatures and preserve parameter order. Stage effects until all range checks succeed. Implement context updates, state changes, event raises, and action calls in the order specified by the IR. Keep queue operations and host effects out of guard evaluation.
 4. **Build the dispatch structure.** Switch and table strategies share the C mappers and emitters. Each strategy supplies its own dispatch layout and any required helper declarations.
 5. **Render files.** Jinja2 templates organize declarations, boilerplate, and formatting. Built-in and custom templates consume the same target model. Resolve operators, type conversions, and update ordering before rendering.
 

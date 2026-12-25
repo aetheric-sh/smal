@@ -1,0 +1,44 @@
+machine: TrafficLight
+initial: Red
+events: [advance, request]
+context:
+  waiting: {type: bool, initial: false}
+  mode: {type: enum, values: [idle, crossing], initial: idle}
+guards:
+  crossing_idle: mode == idle
+actions:
+  walk: {}
+  stop_walking: {}
+  green: {}
+  yellow: {}
+  red: {}
+states:
+  Red:
+    transitions:
+      - on: request
+        guard: crossing_idle
+        update: {waiting: true}
+      - on: advance
+        guard: waiting and crossing_idle
+        update: {waiting: false, mode: crossing}
+        actions:
+          - call: walk
+      - on: advance
+        guard: else
+        target: Green
+        update: {mode: idle}
+        actions:
+          - call: stop_walking
+          - call: green
+  Green:
+    transitions:
+      - on: advance
+        target: Yellow
+        actions:
+          - call: yellow
+  Yellow:
+    transitions:
+      - on: advance
+        target: Red
+        actions:
+          - call: red

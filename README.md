@@ -18,7 +18,33 @@ See the [implementation roadmap](docs/roadmap.md) for release scope and mileston
 
 ## Example
 
-*(Placeholder — to be added once the DSL syntax is finalized.)*
+The [turnstile](examples/turnstile/turnstile.smal) starts locked. A coin unlocks it and emits two actions in order. Pushing while locked leaves the machine unchanged.
+
+```yaml
+machine: Turnstile
+initial: Locked
+events: [coin, push]
+actions:
+  unlock: {}
+  beep: {}
+  lock: {}
+states:
+  Locked:
+    transitions:
+      - on: coin
+        target: Unlocked
+        actions:
+          - call: unlock
+          - call: beep
+  Unlocked:
+    transitions:
+      - on: push
+        target: Locked
+        actions:
+          - call: lock
+```
+
+See the [expected trace](examples/turnstile/trace.yaml), [draft language specification](docs/language.md) and [execution semantics](docs/semantics.md).
 
 ## Specification
 
@@ -30,10 +56,12 @@ See the [implementation roadmap](docs/roadmap.md) for release scope and mileston
 ### Features
 
 - Event-driven transitions
+- [Optional final states](docs/language.md#optional-final-states) for machines with explicit completion outcomes
 - Deferrable events
-- Guards
-- Actions
-- Context variables (bounded, with in-transition memory updates)
+- [Inline and reusable named guards](docs/language.md#named-and-inline-guards) with an optional [`else` fallback](docs/language.md#fallback-guards) per state and event
+- [Declared host actions](docs/language.md#action-declarations) with bounded, typed parameters
+- [Typed compile-time constants](docs/language.md#constants)
+- Bounded context variables with [fixed-width or inferred integer storage](docs/language.md#integer-bounds)
 - Timeouts / Timers
 - Simulation
 - Hierarchical state machines *(roadmap)*
@@ -102,12 +130,14 @@ Initial property checks cover reachability, invariants, deadlock freedom, and di
 | ------- | ---------- |
 | Exactly one initial state with ≥ 1 outgoing transition | Error |
 | All states structurally reachable from initial state | Error |
-| No dead states (every reachable state has ≥ 1 outgoing transition) | Error |
+| Every nonfinal state has outgoing transitions and every declared final state has none | Error |
 | No ambiguous transitions (deterministic dispatch) | Error |
 | No redundant / equivalent states | Warning |
 | State names are unique | Error |
 | All transition targets are declared states | Error |
 | All transition events are declared events | Error |
+| Constants resolve without cycles and fit their declared types | Error |
+| Integer bounds fit the requested representation | Error |
 | Context types are all bounded | Error |
 | Initial context values are in bounds | Error |
 | Every transition's context update produces a value within bounds | Error (if statically checkable) / Warning |
@@ -115,9 +145,9 @@ Initial property checks cover reachability, invariants, deadlock freedom, and di
 | Context variable names are unique | Error |
 | No duplicate transition definitions | Error |
 | State, event, and context variable names don't collide | Error |
-| No self-referential guards | Error |
+| All named guards resolve to Boolean expressions without direct or indirect cycles | Error |
 
-Pre-checks report source locations. Structural checks inspect the transition graph. Exploration then accounts for guards and updates to determine actual reachability and whether any reachable configuration refuses every input.
+Pre-checks report source locations. Structural checks inspect the transition graph. Exploration then accounts for guards and updates to determine actual reachability and whether any reachable nonfinal configuration refuses every input.
 
 ### Timers & Deferrable Events in the Equivalence Check
 

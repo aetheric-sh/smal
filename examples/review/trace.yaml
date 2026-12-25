@@ -1,0 +1,3 @@
+- {input: approve, verdict: accepted, state: Approved, context: {}, effects: [[publish]]}
+- {input: reject, verdict: refused, state: Approved, context: {}, effects: []}
+- {input: approve, verdict: refused, state: Approved, context: {}, effects: []}

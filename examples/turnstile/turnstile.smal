@@ -1,0 +1,21 @@
+machine: Turnstile
+initial: Locked
+events: [coin, push]
+actions:
+  unlock: {}
+  beep: {}
+  lock: {}
+states:
+  Locked:
+    transitions:
+      - on: coin
+        target: Unlocked
+        actions:
+          - call: unlock
+          - call: beep
+  Unlocked:
+    transitions:
+      - on: push
+        target: Locked
+        actions:
+          - call: lock

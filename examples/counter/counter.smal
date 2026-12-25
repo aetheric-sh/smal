@@ -1,0 +1,29 @@
+machine: Counter
+initial: Ready
+events: [increment, decrement, reset]
+constants:
+  START: {type: uint8, value: 0}
+  LIMIT: {type: uint8, value: START + 2}
+context:
+  count: {type: uint8, min: START, max: LIMIT, initial: START}
+actions:
+  display:
+    params:
+      - {name: value, type: uint8, max: LIMIT}
+states:
+  Ready:
+    transitions:
+      - on: increment
+        guard: count < LIMIT
+        update: {count: count + 1}
+        actions:
+          - {call: display, args: [count]}
+      - on: decrement
+        guard: count > START
+        update: {count: count - 1}
+        actions:
+          - {call: display, args: [count]}
+      - on: reset
+        update: {count: START}
+        actions:
+          - {call: display, args: [count]}

@@ -1,0 +1,7 @@
+- {input: request, verdict: accepted, state: Red, context: {waiting: true, mode: idle}, effects: []}
+- {input: advance, verdict: accepted, state: Red, context: {waiting: false, mode: crossing}, effects: [[walk]]}
+- {input: advance, verdict: accepted, state: Green, context: {waiting: false, mode: idle}, effects: [[stop_walking], [green]]}
+- {input: request, verdict: refused, state: Green, context: {waiting: false, mode: idle}, effects: []}
+- {input: advance, verdict: accepted, state: Yellow, context: {waiting: false, mode: idle}, effects: [[yellow]]}
+- {input: advance, verdict: accepted, state: Red, context: {waiting: false, mode: idle}, effects: [[red]]}
+- {input: advance, verdict: accepted, state: Green, context: {waiting: false, mode: idle}, effects: [[stop_walking], [green]]}
