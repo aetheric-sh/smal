@@ -8,6 +8,7 @@ from smal.core.ast.machine import Machine
 from smal.core.diagnostics import Diagnostic, Severity
 from smal.core.expressions.lexer import LexError
 from smal.core.expressions.parser import ParseError
+from smal.core.ir import MachineIR
 from smal.core.loader import Document, LoadError, YamlPath, load
 from smal.core.semantics import SemanticError, lower
 
@@ -61,16 +62,22 @@ def _structural_errors(document: Document, error: ValidationError) -> list[Diagn
     )
 
 
-def validate_file(path: str | Path) -> list[Diagnostic]:
+def analyze_file(path: str | Path) -> tuple[MachineIR | None, list[Diagnostic]]:
     """Check structure, expression syntax and semantics in one file. I/O errors propagate."""
     try:
         document = load(path)
         machine = Machine.model_validate(document.data, context=document)
     except LoadError as error:
-        return [error.diagnostic]
+        return None, [error.diagnostic]
     except ValidationError as error:
-        return _structural_errors(document, error)
+        return None, _structural_errors(document, error)
     try:
-        return list(lower(machine).warnings)
+        ir = lower(machine)
+        return ir, list(ir.warnings)
     except SemanticError as error:
-        return [error.diagnostic]
+        return None, [error.diagnostic]
+
+
+def validate_file(path: str | Path) -> list[Diagnostic]:
+    """Return validation diagnostics without retaining the lowered machine."""
+    return analyze_file(path)[1]

@@ -68,9 +68,9 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M3 — Reference interpreter and simulation
 
-- [ ] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, verdict, and ordered action records.
-- [ ] Test both [review outcomes](../examples/review/review.smal) and refusal after completion.
-- [ ] Add programmatic sequence execution and `smal simulate`. Keep host I/O outside the interpreter.
+- [x] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, verdict, and ordered action records.
+- [x] Test both [review outcomes](../examples/review/review.smal) and refusal after completion.
+- [x] Add programmatic sequence execution and `smal simulate`. Keep host I/O outside the interpreter.
 
 **Done when** the interpreter matches the M0 traces, including refusal and boundary values.
 

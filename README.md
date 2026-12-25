@@ -215,6 +215,40 @@ For YAML escapes or folded lines that change offsets, the root span and syntax e
 
 Use `machine.span(path, key=True)` for a mapping key. Omitted fields have no source span. Use `Machine.model_json_schema()` to inspect the structural schema.
 
+## Simulating a machine
+
+Start at the initial state and pass one or more declared event names in order.
+
+```sh
+uv run smal simulate examples/counter/counter.smal increment increment increment
+```
+
+The CLI prints one JSON object per event. The third increment reaches a counter already at its limit.
+
+```jsonl
+{"input": "increment", "verdict": "accepted", "state": "Ready", "context": {"count": 1}, "effects": [["display", 1]]}
+{"input": "increment", "verdict": "accepted", "state": "Ready", "context": {"count": 2}, "effects": [["display", 2]]}
+{"input": "increment", "verdict": "refused", "state": "Ready", "context": {"count": 2}, "effects": []}
+```
+
+A refusal is a completed step and the run continues. Unknown event names fail before any output with exit status 2. Validation and runtime range errors exit with status 1. A failed step emits no record and earlier successful records remain available. Effects describe host actions without executing them.
+
+```python
+from smal import Machine
+from smal.core.interpreter import dispatch, initial_configuration, simulate
+from smal.core.semantics import lower
+
+ir = lower(Machine.from_file("examples/turnstile/turnstile.smal"))
+start = initial_configuration(ir)
+unlocked = dispatch(ir, start, "coin")
+locked = dispatch(ir, unlocked.configuration, "push")
+
+for step in simulate(ir, ["push", "coin", "push"]):
+    print(step.event, step.verdict, step.configuration.state, step.effects)
+```
+
+Each call to `simulate` starts a fresh run. Use `dispatch` to continue from an immutable configuration. An unknown event raises `ValueError`. A failed bounds check raises `RangeError` and leaves the input configuration unchanged.
+
 ## Local development
 
 Use Python 3.11 or later and uv. From the repository root, run the following commands to install the locked dependencies and check the CLI.
