@@ -1,0 +1,12 @@
+machine: Counter
+initial: Ready
+events: [tick]
+context:
+  count: {type: uint8, max: 3, initial: 0}
+states:
+  Ready:
+    transitions:
+      - on: tick
+        guard: count <= 2
+      - on: tick
+        guard: count >= 2

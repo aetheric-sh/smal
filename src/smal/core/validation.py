@@ -9,6 +9,7 @@ from smal.core.diagnostics import Diagnostic, Severity
 from smal.core.expressions.lexer import LexError
 from smal.core.expressions.parser import ParseError
 from smal.core.loader import Document, LoadError, YamlPath, load
+from smal.core.semantics import SemanticError, lower
 
 
 def _source_path(loc: YamlPath, document: Document) -> YamlPath:
@@ -61,12 +62,15 @@ def _structural_errors(document: Document, error: ValidationError) -> list[Diagn
 
 
 def validate_file(path: str | Path) -> list[Diagnostic]:
-    """Check structure and expression syntax in one file. I/O errors propagate."""
+    """Check structure, expression syntax and semantics in one file. I/O errors propagate."""
     try:
         document = load(path)
-        Machine.model_validate(document.data, context=document)
+        machine = Machine.model_validate(document.data, context=document)
     except LoadError as error:
         return [error.diagnostic]
     except ValidationError as error:
         return _structural_errors(document, error)
-    return []
+    try:
+        return list(lower(machine).warnings)
+    except SemanticError as error:
+        return [error.diagnostic]

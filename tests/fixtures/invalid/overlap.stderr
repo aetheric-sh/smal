@@ -1,0 +1,2 @@
+overlap.smal:12:16: error[SMAL2105]: Overlapping guards for Ready.tick, witness {'count': 2}
+overlap.smal:10:16: note: related location

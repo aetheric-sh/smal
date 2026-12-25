@@ -14,7 +14,7 @@ def main() -> None:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('smal-lang')}")
     commands = parser.add_subparsers(dest="command")
-    description = "Check YAML, machine structure and expression syntax"
+    description = "Check YAML, machine structure, expressions and semantics"
     check = commands.add_parser("validate", help=description, description=description)
     check.add_argument("path", type=Path, metavar="FILE", help="SMAL machine file")
     args = parser.parse_args()

@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 
+from smal.core.diagnostics import Severity
 from smal.core.validation import validate_file
 
 
@@ -18,7 +19,7 @@ def validate(path: Path) -> int:
         print(diagnostic, file=sys.stderr)
         for span in diagnostic.related:
             print(f"{span.start}: note: related location", file=sys.stderr)
-    if diagnostics:
+    if any(d.severity == Severity.ERROR for d in diagnostics):
         return 1
-    print(f"{path}: structure and expression syntax valid")
+    print(f"{path}: structure, expressions and semantics valid")
     return 0

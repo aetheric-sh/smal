@@ -55,14 +55,14 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M2 — Semantic validation and normalized IR
 
-- [ ] Evaluate constants before resolving domains. Test forward references, cycles, runtime reads, signed and unsigned limits, and narrowing. Preserve effective bounds and requested widths in the IR.
-- [ ] Resolve symbols, type-check expressions, validate bounds, and check the transition graph against the [pre-checks](../README.md#pre-checks-step-1-detail).
-- [ ] Resolve action calls against declarations. Check positional argument counts, types and bounds after simultaneous updates.
-- [ ] Validate optional final states and preserve their membership in the IR. Reject unknown, duplicate or initial final states and inconsistent outgoing transitions.
-- [ ] Resolve named guards before overlap checks. Test forward references, composition, name collisions, unknown names, non-Boolean definitions, cycles and equivalence with inline guards.
-- [ ] Validate fallback groups and [normalize `else` guards](semantics.md#guard-normalization). Test reordered transitions, unrelated events, duplicate and standalone fallbacks, and conflicts with unconditional transitions.
-- [ ] Check guard overlap over finite domains. Report a witness when two transitions can fire for the same input.
-- [ ] Lower the AST into an immutable intermediate representation (IR) with stable identifiers and source mappings. Defer equivalent-state warnings until behavioral analysis is available.
+- [x] Evaluate constants before resolving domains. Test forward references, cycles, runtime reads, signed and unsigned limits, and narrowing. Preserve effective bounds and requested widths in the IR.
+- [x] Resolve symbols, type-check expressions, validate bounds, and check the transition graph against the [pre-checks](../README.md#pre-checks-step-1-detail).
+- [x] Resolve action calls against declarations. Check positional argument counts, types and bounds after simultaneous updates.
+- [x] Validate optional final states and preserve their membership in the IR. Reject unknown, duplicate or initial final states and inconsistent outgoing transitions.
+- [x] Resolve named guards before overlap checks. Test forward references, composition, name collisions, unknown names, non-Boolean definitions, cycles and equivalence with inline guards.
+- [x] Validate fallback groups and [normalize `else` guards](semantics.md#guard-normalization). Test reordered transitions, unrelated events, duplicate and standalone fallbacks, and conflicts with unconditional transitions.
+- [x] Check guard overlap over finite domains. Report a witness when two transitions can fire for the same input.
+- [x] Lower the AST into an immutable intermediate representation (IR) with stable identifiers and source mappings. Defer equivalent-state warnings until behavioral analysis is available.
 
 **Done when** valid fixtures lower deterministically and invalid fixtures exercise each implemented diagnostic.
 

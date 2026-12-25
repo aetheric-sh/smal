@@ -42,6 +42,19 @@ Check the destination's effective bounds. For example, with `x = 2` in 0–2, `(
 
 For a simultaneous update `{x: y, y: x}` starting at `(2, 7)`, a subsequent action with arguments `[x, y]` observes `(7, 2)`.
 
+## Static analysis limits
+
+The validator starts with the declared domains of the variables used by a check. It computes conservative intervals for the guard and expression results. For a guard pair, a region where either guard is always false is safe to discard. Where both are always true, the lower endpoints supply a witness. Otherwise the validator splits a domain and checks both parts. Singleton domains give exact results. The same search checks out-of-bounds writes and arguments under the transition guard.
+
+The Python API accepts `lower(machine, search_limit=10000)`. The limit counts regions visited per check. If a search runs out of budget, the validator reports one of two outcomes.
+
+- `SMAL2106` blocks lowering because determinism is unresolved. Raising the budget may allow the check to finish.
+- `SMAL2203` warns that an integer assignment or argument requires a runtime range check. Successful lowering with this warning gives no guarantee of range safety.
+
+## Canonical IR
+
+`MachineIR` uses declared names as stable identifiers. State, event and declaration tables use sorted names. Transitions are grouped by source and event with the fallback last. Omitted targets resolve to the source state. Constant references become typed literals and guard references carry definition and use locations. The IR retains effective domains and requested representations, simultaneous updates and ordered effect calls. Source spans and warnings are metadata and do not participate in IR equality.
+
 ## Reference traces
 
 Start each file from a fresh machine and feed the rows in order. Each row records the input, verdict, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.

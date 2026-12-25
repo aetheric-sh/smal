@@ -26,10 +26,10 @@ def test_examples(name: str) -> None:
     result = run_validate(ROOT / "examples" / name, f"{name}.smal")
     assert result.returncode == 0
     assert result.stderr == ""
-    assert result.stdout == f"{name}.smal: structure and expression syntax valid\n"
+    assert result.stdout == f"{name}.smal: structure, expressions and semantics valid\n"
 
 
-@pytest.mark.parametrize("name", ["duplicate", "structure", "expressions"])
+@pytest.mark.parametrize("name", ["duplicate", "structure", "expressions", "overlap"])
 def test_golden_diagnostics(name: str) -> None:
     """Compare complete diagnostics with reviewed source locations and ordering."""
     result = run_validate(INVALID, f"{name}.smal")

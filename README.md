@@ -167,17 +167,19 @@ Model timer expirations as additional inputs. Include timer activation state and
 uv run smal validate examples/counter/counter.smal
 ```
 
-The command checks YAML, machine structure and expression syntax. A successful check does not establish that names resolve, values fit their declared domains or transitions are deterministic. Those checks are planned for M2.
+The command checks YAML, machine structure, expression syntax and semantics. It resolves declarations, checks types and ranges, validates structural reachability and rejects overlapping guards. An overlap diagnostic includes a context valuation that enables both transitions. Exploration of reachable runtime configurations comes later.
 
 | Exit status | Meaning |
 | --- | --- |
 | 0 | Validation succeeded. The command prints a summary to stdout. |
-| 1 | Invalid input. Diagnostics go to stderr in source order. |
+| 1 | Validation failed or determinism could not be established. Diagnostics go to stderr. |
 | 2 | Invalid command arguments or a file access error. |
 
-The decoder stops at the first YAML error. Structural validation runs after decoding, and expression parsing runs after structural validation succeeds. For a missing field, the diagnostic points to its containing mapping.
+The decoder stops at the first YAML error. Structural validation runs after decoding, and expression parsing runs after structural validation succeeds. For a missing field, the diagnostic points to its containing mapping. Semantic analysis stops at the first error to avoid reporting dependent failures.
 
-Python callers can use `smal.core.validation.validate_file(path)` to get the same diagnostics as a list. A valid file returns an empty list. File access errors raise `OSError`.
+Each guard pair and each integer range check has a default budget of 10,000 [interval checks](docs/semantics.md#static-analysis-limits). Unresolved overlap blocks lowering. An unresolved range produces a warning and requires a runtime check.
+
+Python callers can use `smal.core.validation.validate_file(path)` to get the same diagnostics as a list. An empty list means no issues. Warnings go to stderr and do not change the success status. File access errors raise `OSError`.
 
 ## Loading a machine in Python
 
@@ -185,11 +187,14 @@ After installing the package, load a file or pass YAML text to the same structur
 
 ```python
 from smal import Machine
+from smal.core.semantics import lower
 
 machine = Machine.from_file("examples/counter/counter.smal")
 path = ("states", "Ready", "transitions", 0, "guard")
 print(machine.expression(path))  # Parsed comparison
 print(machine.span(path))        # Original YAML location
+ir = lower(machine)
+print(ir.context[0].domain)      # Resolved bounds and requested storage
 
 other = Machine.from_yaml("""
 machine: Pulse
@@ -202,7 +207,7 @@ states:
 """)
 ```
 
-The YAML decoder checks syntax and duplicate keys and raises `smal.core.loader.LoadError` on failure. Pydantic validates the document structure and raises `pydantic.ValidationError` with field paths. Expression errors include the underlying SMAL diagnostic in each error entry’s `ctx["error"].diagnostic`. Symbol resolution, domain checks and graph validation are planned.
+The YAML decoder checks syntax and duplicate keys and raises `smal.core.loader.LoadError` on failure. Pydantic validates the document structure and raises `pydantic.ValidationError` with field paths. Expression errors include the underlying SMAL diagnostic in each error entry’s `ctx["error"].diagnostic`. Call `lower(machine)` to perform semantic validation and get immutable IR. On failure, `smal.core.semantics.SemanticError` carries a `diagnostic`. On success, inspect `ir.warnings` for unresolved ranges.
 
 Validation parses constant values, named and inline guards, updates and action arguments. Use `machine.expression(path)` to retrieve the immutable tree. Omitted guards and `else` return `None`. Model fields retain the original scalar values for serialization. Trees reflect the input at validation time. After editing data, call `Machine.model_validate(data)` to build a fresh model.
 
