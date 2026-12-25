@@ -131,6 +131,24 @@ Model timer expirations as additional inputs. Include timer activation state and
 - Equivalence under **unbounded** context (rejected at parse time by design)
 - Bugs-by-omission (edge cases absent from the spec — no tool can catch these)
 
+## Local development
+
+Use Python 3.11 or later and uv. From the repository root, run the following commands to install the locked dependencies and check the CLI.
+
+```sh
+uv sync --locked
+uv run smal --help
+uv run smal --version
+```
+
+The CLI currently supports help and version output. To run the same checks as CI, use these commands.
+
+```sh
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run pytest --cov
+```
+
 ## Tooling
 
 - **Diagramming**: SVG, PlantUML, Mermaid

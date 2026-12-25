@@ -6,6 +6,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 | Milestone | Estimate | Deliverable |
 | --- | --- | --- |
+| M-1 | Complete | Project foundation |
 | M0 | 3–5 days | Language and execution semantics |
 | M1 | 1 week | Parser, AST, diagnostics |
 | M2 | 1–2 weeks | Semantic validation and normalized IR |
@@ -18,6 +19,12 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 ## First release
 
+### M-1 — Project foundation
+
+- [x] Package the CLI, core, and code generation modules with setuptools and uv.
+- [x] Test the installed `smal` command, including help, version, and invalid options.
+- [x] Configure Ruff, pytest, and subprocess coverage for local development and CI.
+
 ### M0 — Language and execution semantics
 
 - [ ] Write language and semantics documents with turnstile, counter, and traffic light examples.
@@ -28,7 +35,7 @@ Estimates assume one developer working full time. Each milestone includes tests 
 
 ### M1 — Parser, AST, and diagnostics
 
-- [ ] Set up the Python package and test suite. Load YAML 1.2 with duplicate-key detection and source locations.
+- [ ] Load YAML 1.2 with duplicate-key detection and source locations.
 - [ ] Build strict Pydantic models and a restricted expression grammar. Reject unknown fields and unbounded context declarations.
 - [ ] Expose parsing through the library and `smal validate`. Add golden diagnostics for invalid fixtures.
 

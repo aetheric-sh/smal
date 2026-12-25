@@ -6,7 +6,11 @@ on:
       - master
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,13 +34,17 @@ jobs:
         uses: astral-sh/setup-uv@v3
 
       - name: Install Python dependencies
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --dev
 
       - name: Detect next version
         id: version
         env:
           GH_TOKEN: "none"  # Prevent accidental pushes during detection
         run: uvx --from python-semantic-release==10.6.1 --with "gitpython<3.1.60" semantic-release -v version --no-changelog --no-commit --no-tag
+
+      - name: Update lock file for the release version
+        if: ${{ steps.version.outputs.released == 'true' }}
+        run: uv lock
 
       - name: Build Python distributions
         run: uv build -o dist --clear
@@ -91,7 +99,7 @@ jobs:
         uses: astral-sh/setup-uv@v3
 
       - name: Install Python dependencies
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --dev
 
       - name: Download Build Artifacts
         uses: actions/download-artifact@v6
