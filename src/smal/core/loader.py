@@ -33,6 +33,7 @@ class Document:
 
     data: dict[str, object] = field(default_factory=dict)
     spans: dict[YamlPath, SourceSpan] = field(default_factory=dict)
+    quoted: set[YamlPath] = field(default_factory=set)
     key_spans: dict[YamlPath, SourceSpan] = field(default_factory=dict)
 
 
@@ -107,6 +108,8 @@ class _Reader:
             _fail("SMAL1004", "Aliases, anchors and explicit tags are unsupported", start)
         if isinstance(event, ScalarEvent):
             self.doc.spans[path] = start
+            if event.style in ("'", '"'):
+                self.doc.quoted.add(path)
             return _scalar(event, start)
 
         if isinstance(event, MappingStartEvent):

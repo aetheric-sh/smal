@@ -169,8 +169,9 @@ After installing the package, load a file or pass YAML text to the same structur
 from smal import Machine
 
 machine = Machine.from_file("examples/counter/counter.smal")
-print(machine.states["Ready"].transitions[0].guard)
-print(machine.span(("states", "Ready", "transitions", 0, "guard")))
+path = ("states", "Ready", "transitions", 0, "guard")
+print(machine.expression(path))  # Parsed comparison
+print(machine.span(path))        # Original YAML location
 
 other = Machine.from_yaml("""
 machine: Pulse
@@ -183,7 +184,11 @@ states:
 """)
 ```
 
-The YAML decoder checks syntax and duplicate keys and raises `smal.core.loader.LoadError` on failure. Pydantic validates the document structure and raises `pydantic.ValidationError` with field paths. Expressions remain unparsed scalars. Symbol resolution, domain checks and graph validation are planned.
+The YAML decoder checks syntax and duplicate keys and raises `smal.core.loader.LoadError` on failure. Pydantic validates the document structure and raises `pydantic.ValidationError` with field paths. Expression errors include the underlying SMAL diagnostic in each error entry’s `ctx["error"].diagnostic`. Symbol resolution, domain checks and graph validation are planned.
+
+Validation parses constant values, named and inline guards, updates and action arguments. Use `machine.expression(path)` to retrieve the immutable tree. Omitted guards and `else` return `None`. Model fields retain the original scalar values for serialization. Trees reflect the input at validation time. After editing data, call `Machine.model_validate(data)` to build a fresh model.
+
+For YAML escapes or folded lines that change offsets, the root span and syntax errors cover the entire scalar. Child locations in these expressions are relative to the decoded text.
 
 Use `machine.span(path, key=True)` for a mapping key. Omitted fields have no source span. Use `Machine.model_json_schema()` to inspect the structural schema.
 

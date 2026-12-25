@@ -1,10 +1,19 @@
 """Machine declarations, state definitions and public YAML entry points."""
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, PrivateAttr, field_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
+from smal.core.ast.expressions import parse_scalar
 from smal.core.ast.types import (
     Boolean,
     Constant,
@@ -19,6 +28,9 @@ from smal.core.ast.types import (
     Variable,
 )
 from smal.core.diagnostics import SourceSpan
+from smal.core.expressions.lexer import LexError
+from smal.core.expressions.nodes import Expression as ExpressionTree
+from smal.core.expressions.parser import ParseError
 from smal.core.loader import Document, YamlPath, load, loads
 
 
@@ -98,7 +110,7 @@ class State(Node):
 
 
 class Machine(Node):
-    """Structural AST. Expressions remain source scalars until expression parsing."""
+    """Validated declarations with source maps and parsed expression trees."""
 
     machine: Identifier
     initial: Identifier
@@ -112,6 +124,52 @@ class Machine(Node):
 
     _spans: dict[YamlPath, SourceSpan] = PrivateAttr(default_factory=dict)
     _keys: dict[YamlPath, SourceSpan] = PrivateAttr(default_factory=dict)
+
+    _expressions: dict[YamlPath, ExpressionTree] = PrivateAttr(default_factory=dict)
+
+    def _expression_fields(self) -> Iterator[tuple[YamlPath, Expression]]:
+        for name, constant in self.constants.items():
+            yield ("constants", name, "value"), constant.value
+        for name, guard in self.guards.items():
+            yield ("guards", name), guard
+        for state, definition in self.states.items():
+            for index, transition in enumerate(definition.transitions):
+                path = ("states", state, "transitions", index)
+                if "guard" in transition.model_fields_set and transition.guard != "else":
+                    yield (*path, "guard"), transition.guard
+                for name, value in transition.update.items():
+                    yield (*path, "update", name), value
+                for i, action in enumerate(transition.actions):
+                    for j, arg in enumerate(action.args):
+                        yield (*path, "actions", i, "args", j), arg
+
+    @model_validator(mode="after")
+    def parse_expressions(self, info: ValidationInfo) -> Self:
+        """Parse authored expressions once, reporting failures at their YAML paths."""
+        document = info.context if isinstance(info.context, Document) else None
+        if document:
+            self._spans = document.spans
+            self._keys = document.key_spans
+        errors = []
+        for path, value in self._expression_fields():
+            try:
+                self._expressions[path] = parse_scalar(value, path, document)
+            except (LexError, ParseError) as error:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": path,
+                        "input": value,
+                        "ctx": {"error": error},
+                    }
+                )
+        if errors:
+            raise ValidationError.from_exception_data(type(self).__name__, errors)
+        return self
+
+    def expression(self, path: YamlPath) -> ExpressionTree | None:
+        """Return the parsed tree at validation time, or None for non-expression paths."""
+        return self._expressions.get(path)
 
     @field_validator("guards")
     @classmethod
@@ -127,10 +185,7 @@ class Machine(Node):
 
     @classmethod
     def _from_document(cls, document: Document) -> Self:
-        machine = cls.model_validate(document.data)
-        machine._spans = document.spans
-        machine._keys = document.key_spans
-        return machine
+        return cls.model_validate(document.data, context=document)
 
     @classmethod
     def from_file(cls, path: str | Path) -> Self:

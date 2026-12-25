@@ -41,13 +41,13 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 - [x] Define immutable source locations, spans, severity levels and structured diagnostics with stable codes and related locations.
 - [x] Load YAML 1.2 with duplicate-key detection and source locations.
 - [x] Parse typed constants, fixed-width integers and symbolic bounds and initializers. Test missing bounds on generic `int` variables and parameters.
-- [ ] Parse optional `guards` mappings and inline transition guards using the same expression grammar.
+- [x] Parse optional `guards` mappings and inline transition guards using the same expression grammar.
 - [x] Parse top-level action signatures and require a `transitions` list in each state, including final states.
 - [x] Build a strict Pydantic AST. Reject unknown fields and unbounded context declarations.
 - [x] Define immutable expression nodes with source spans for literals, names, unary operations and binary operations.
 - [x] Tokenize decoded expressions with source spans and diagnostics for invalid tokens.
 - [x] Parse expression text into syntax trees using the restricted expression grammar.
-- [ ] Integrate expression trees into the machine AST for constants, guards, updates and action arguments.
+- [x] Integrate expression trees into the machine AST for constants, guards, updates and action arguments.
 - [x] Expose structural parsing through `Machine.from_file()` and `Machine.from_yaml()` with source maps.
 - [ ] Map structural and expression errors to SMAL diagnostics, expose `smal validate` and add golden diagnostics for invalid fixtures.
 
