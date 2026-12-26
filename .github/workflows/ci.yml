@@ -10,6 +10,8 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    env:
+      CC: gcc
     strategy:
       matrix:
         python: ["3.11", "3.12"]
@@ -19,4 +21,7 @@ jobs:
       - run: uv sync --locked --python ${{ matrix.python }}
       - run: uv run --locked ruff check src tests
       - run: uv run --locked ruff format --check src tests
-      - run: uv run --locked pytest --cov
+      - name: Require a C compiler for verification tests
+        run: "$CC --version"
+      - name: Test Python and verify generated machines with C11, ASan and UBSan
+        run: uv run --locked pytest --cov

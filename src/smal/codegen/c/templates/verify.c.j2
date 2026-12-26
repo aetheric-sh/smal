@@ -1,0 +1,90 @@
+/* Standalone probe. Each input restores an entire snapshot before dispatch. */
+#include "{{ n.file_stem }}.h"
+#include <inttypes.h>
+#include <stdio.h>
+
+{% macro number(expr, field) -%}
+{% if field.type in signed %}
+printf(" %" PRIdMAX, (intmax_t){{ expr }});
+{% else %}
+printf(" %" PRIuMAX, (uintmax_t){{ expr }});
+{% endif %}
+{%- endmacro %}
+static void snapshot(const {{ n.machine_type }} *m)
+{
+    switch (m->state) {
+{% for name, tag in n.states.items() %}
+    case {{ tag }}: fputs("{{ name }}", stdout); break;
+{% endfor %}
+    default: fputs("?state", stdout); break;
+    }
+{% for field in model.context %}
+    {{ number('m->context.' ~ field.name, field) | trim }}
+{% endfor %}
+}
+
+int main(void)
+{
+    static const {{ n.types.state }} states[] = { {{ n.states.values() | join(', ') }} };
+    static const {{ n.types.event }} events[] = { {{ n.events.values() | join(', ') }} };
+    {{ n.machine_type }} m = {0};
+    if (!{{ n.functions.init }}(&m)) {
+        puts("init failed");
+        return 1;
+    }
+    snapshot(&m);
+    putchar('\n');
+    fflush(stdout);
+
+    size_t state, event;
+    while (scanf("%zu%zu", &state, &event) == 2) {
+        if (state >= {{ n.states | length }} || event >= {{ n.events | length }}) return 2;
+        m.state = states[state];
+{% for field in model.context %}
+        {
+{% if field.type in signed %}
+            intmax_t value;
+            if (scanf("%" SCNdMAX, &value) != 1) return 2;
+{% else %}
+            uintmax_t value;
+            if (scanf("%" SCNuMAX, &value) != 1) return 2;
+{% endif %}
+            m.context.{{ field.name }} = ({{ field.type }})value;
+        }
+{% endfor %}
+        const {{ n.types.step }} step = {{ n.functions.dispatch }}(&m, events[event]);
+        snapshot(&m);
+        switch (step.result) {
+{% for key in ['ACCEPTED', 'REFUSED', 'ERROR'] %}
+        case {{ n.symbols[key] }}: fputs(" {{ key | lower }}", stdout); break;
+{% endfor %}
+        default: fputs(" ?result", stdout); break;
+        }
+        switch (step.error) {
+{% for key, tag in n.symbols.items() if key.startswith('ERROR_') %}
+        case {{ tag }}: fputs(" {{ key[6:] | lower }}", stdout); break;
+{% endfor %}
+        default: fputs(" ?error", stdout); break;
+        }
+        printf(" %" PRIuMAX, (uintmax_t)step.effect_count);
+{% if model.max_effects %}
+        for (size_t i = 0; i < step.effect_count && i < {{ n.symbols.MAX_EFFECTS }}; ++i) {
+            const {{ n.types.effect }} *effect = &step.effects[i];
+            switch (effect->action) {
+{% for name, action in actions %}
+            case {{ action.tag }}:
+                fputs(" {{ name }}", stdout);
+{% for param in action.parameters %}
+                {{ number('effect->args.' ~ action.field ~ '.' ~ param.name, param) | trim }}
+{% endfor %}
+                break;
+{% endfor %}
+            default: fputs(" ?action", stdout); break;
+            }
+        }
+{% endif %}
+        putchar('\n');
+        fflush(stdout);
+    }
+    return ferror(stdin) || ferror(stdout);
+}

@@ -287,9 +287,40 @@ result = check(ir)
 print(result.status, len(result.predecessors), result.dispatches)
 ```
 
+## Verifying generated C
+
+```sh
+uv run smal verify examples/counter/counter.smal
+uv run smal verify examples/traffic_light/traffic_light.smal --timeout 30
+```
+
+Use a C11 compiler with AddressSanitizer and UndefinedBehaviorSanitizer support. The verifier runs `cc` by default. Set `CC` to a compiler executable such as `gcc`. It generates fresh source in a temporary directory and leaves existing C files untouched.
+
+The verifier runs the reference property checks, compares two independent generations byte for byte, and compiles a strict C11 executable and a second executable with ASan and UBSan. Both must agree with the interpreter on the initial snapshot and every reachable dispatch. The [verification harness](src/smal/codegen/README.md#verification) observes refusals, state, context, ordered effects, arguments and errors. Leak scanning defaults to off for the allocation-free probe because Linux process tracing can prevent it from running. Explicit `ASAN_OPTIONS` take precedence.
+
+The counter has three reachable configurations and three declared inputs. A successful run checks all nine dispatches in each executable. The product bound of nine configuration pairs counts possible combinations of reference and target snapshots. Only three matching pairs are reachable.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | PASS after both exhaustive comparisons finish |
+| 1 | Invalid input, property failure, generation or strict compilation failure, behavioral mismatch or sanitizer finding |
+| 2 | Invalid arguments or an unreadable input file |
+| 3 | INCONCLUSIVE due to a resource limit, unavailable compiler or unsuccessful sanitizer build |
+
+The exploration limits match `smal check`. The optional `--timeout SECONDS` covers reference exploration, generation, compilation and comparison after validation. A behavioral failure includes a shortest input trace and a `smal simulate` command to replay the reference behavior. An initialization mismatch requires no inputs. The comparison assumes all persistent target state is in the caller-owned snapshot.
+
+```python
+from smal import Machine
+from smal.core.semantics import lower
+from smal.verification import verify
+
+result = verify(lower(Machine.from_file("examples/counter/counter.smal")), timeout=30)
+print(result.status, result.reason, result.trace)
+```
+
 ## Local development
 
-Use Python 3.11 or later and uv. From the repository root, run the following commands to install the locked dependencies and check the CLI.
+Use Python 3.11 or later and uv. The full verification suite also requires a C11 compiler with ASan and UBSan. From the repository root, run the following commands to install the locked dependencies and check the CLI.
 
 ```sh
 uv sync --locked

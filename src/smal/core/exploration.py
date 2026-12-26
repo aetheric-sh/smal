@@ -77,6 +77,7 @@ class CheckResult:
     coverage: Mapping[str, int]
     reason: str = ""
     trace: tuple[str, ...] | None = None
+    range_error: tuple[Configuration, str] | None = None
 
     @property
     def dispatches(self) -> int:
@@ -112,10 +113,19 @@ def check(
     remaining = max_dispatches
 
     def result(
-        status: Status, reason: str = "", trace: tuple[str, ...] | None = None
+        status: Status,
+        reason: str = "",
+        trace: tuple[str, ...] | None = None,
+        range_error: tuple[Configuration, str] | None = None,
     ) -> CheckResult:
         return CheckResult(
-            status, bound, MappingProxyType(parents), MappingProxyType(coverage), reason, trace
+            status,
+            bound,
+            MappingProxyType(parents),
+            MappingProxyType(coverage),
+            reason,
+            trace,
+            range_error,
         )
 
     failure = None
@@ -152,7 +162,11 @@ def check(
                         step = dispatch(machine, current, event)
                     except RangeError as error:
                         if failure is None:
-                            failure = (str(error), (*_trace(parents, current), event))
+                            failure = (
+                                str(error),
+                                (*_trace(parents, current), event),
+                                (current, event),
+                            )
                         break
                     if deadline is not None and monotonic() >= deadline:
                         return exhausted("Time limit reached")

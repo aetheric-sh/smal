@@ -101,10 +101,10 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M6 — Behavioral equivalence and v0.1.0
 
-- [ ] Build a test harness to restore and inspect complete C configurations and capture action records.
-- [ ] Implement `smal verify`. Compare initial configurations, then explore reachable reference and target pairs under every modeled input.
-- [ ] Compare results, state, context, ordered actions and arguments, and errors. Repeat against a standalone sanitizer build.
-- [ ] Test the checker with deliberately incorrect guards, updates, targets, results, and action ordering. Run generated small machines through the pipeline in CI.
+- [x] Build a test harness to restore and inspect complete C configurations and capture action records.
+- [x] Implement [`smal verify`](../README.md#verifying-generated-c). Compare initial configurations, then explore reachable reference and target pairs under every modeled input.
+- [x] Compare results, state, context, ordered actions and arguments, and errors. Repeat against a standalone sanitizer build.
+- [x] Test the checker with deliberately incorrect guards, updates, targets, results, and action ordering. Run generated small machines through the pipeline in CI.
 
 **Release when** the counter and other supported examples pass the full [verification pipeline](../README.md#pipeline), seeded defects yield replayable failures, and incomplete searches never report PASS.
 

@@ -1,6 +1,6 @@
 """Check all reachable configurations with explicit resource limits."""
 
-from argparse import Namespace
+from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from shlex import join
 
@@ -26,11 +26,16 @@ def register(commands) -> None:
     """Register reference property checks."""
     description = "Check invariants, reachability and deadlocks by exhaustive exploration"
     parser = commands.add_parser("check", help=description, description=description)
+    add_limits(parser)
+    parser.set_defaults(handler=run)
+
+
+def add_limits(parser: ArgumentParser) -> None:
+    """Share exploration arguments between check and verify."""
     parser.add_argument("path", type=Path, metavar="FILE")
     parser.add_argument("--max-configurations", type=_positive, default=DEFAULT_CONFIGURATIONS)
     parser.add_argument("--max-dispatches", type=_positive, default=DEFAULT_DISPATCHES)
     parser.add_argument("--timeout", type=_positive, metavar="SECONDS")
-    parser.set_defaults(handler=run)
 
 
 def run(args: Namespace) -> int:
@@ -47,9 +52,14 @@ def run(args: Namespace) -> int:
     print(f"Dispatches: {result.dispatches}")
     for event, count in result.coverage.items():
         print(f"  {event}: {count}")
-    print(f"{result.status}: {result.reason}" if result.reason else result.status)
-    if result.trace:
-        print("Replay:", join(["smal", "simulate", str(args.path), *result.trace]))
-    elif result.trace == ():
+    return outcome(args.path, result.status, result.reason, result.trace)
+
+
+def outcome(path: Path, status: Status, reason: str, trace: tuple[str, ...] | None) -> int:
+    """Print the terminal result and an optional shortest reference replay."""
+    print(f"{status}: {reason}" if reason else status)
+    if trace:
+        print("Replay:", join(["smal", "simulate", str(path), *trace]))
+    elif trace == ():
         print("Failure in the initial configuration (no inputs)")
-    return {Status.PASS: 0, Status.FAIL: 1, Status.INCONCLUSIVE: 3}[result.status]
+    return {Status.PASS: 0, Status.FAIL: 1, Status.INCONCLUSIVE: 3}[status]

@@ -36,7 +36,8 @@ codegen/
     ├── model.py        # Define the data passed to C templates
     └── templates/
         ├── machine.h.j2
-        └── machine.c.j2
+        ├── machine.c.j2
+        └── verify.c.j2    # Standalone verification probe
 ```
 
 Add future language packages alongside `c/`. Start with C-specific emitters and extract shared traversal or interfaces when a second backend demonstrates the need.
@@ -149,8 +150,10 @@ With `enabled` true and `(x, y) = (2, 7)`, the result must be `(7, 2)`. Assignin
 
 ## Verification
 
-- Unit-test name collisions, operator grouping, integer boundaries, and statement ordering.
-- Compare rendered artifacts with reviewed fixtures and generate twice to check byte-for-byte determinism.
-- Compile generated C with strict warnings. Check that machine storage is bounded and requires no dynamic allocation.
-- Compare compiled behavior against the reference interpreter for every reachable configuration and modeled input. Include refusal, context, state, ordered action arguments, queues, timers, and errors as supported.
-- Repeat equivalence checks under ASan and UBSan. Verify each backend, dispatch strategy, and template set separately before claiming equivalence for its output.
+[`smal verify`](../../../README.md#verifying-generated-c) uses `smal.verification` to compile the public C API with a separate probe from `verify.c.j2`. Only the verification builds include the probe. `smal generate` continues to return the header and implementation.
+
+The reference checker records configurations in breadth-first discovery order and retains a shortest path to each. For deterministic machines with no hidden storage, equality of the initial snapshots and of each successor implies that all reachable pairs have equal snapshots. The verifier can therefore restore each discovered configuration and test every declared event, including refusals and events in final states. A mismatch ends the search with the path to that configuration followed by the failing input.
+
+Each standalone process reports its initialized state and context first. It then reads batches of independent snapshots and events. Each response contains the resulting state, context in IR order, result, error, effect count and ordered action names with positional arguments. The protocol represents Booleans as 0 or 1 and enum members by declaration index. Integer values travel as decimal text to preserve the entire signed and unsigned 64-bit ranges.
+
+The strict and sanitized binaries must each return exactly one response per dispatch and exit cleanly. A reachable range error fails the reference checks even when both binaries correctly report the error, preserve the snapshot and emit no effects. The verifier tests that failing dispatch separately to diagnose rollback defects.
