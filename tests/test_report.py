@@ -31,6 +31,9 @@ COMPILER = pytest.mark.skipif(
     ("source", "options", "status", "marker"),
     [
         pytest.param(COUNTER, [], "PASS", "matched dispatches = 9", marks=COMPILER),
+        pytest.param(
+            COUNTER, ["--dispatch", "table"], "PASS", "matched dispatches = 9", marks=COMPILER
+        ),
         pytest.param(COUNTER, ["--search-limit", "1"], "PASS", "SMAL2203", marks=COMPILER),
         (INVALID / "duplicate.smal", [], "FAIL", "SMAL1002"),
         (INVALID / "structure.smal", [], "FAIL", "SMAL1201"),
@@ -63,6 +66,9 @@ def test_report_destinations(tmp_path, source, options, status, marker):
     assert data["smal_version"] == version("smal-lang")
     assert data["input_file"] == str(source)
     assert data["command"][:3] == ["smal", "report", str(source)]
+    strategy = "table" if "table" in options else "switch"
+    assert data["dispatch"] == strategy
+    assert f"--dispatch {strategy}" in text
     counts = Counter(item["status"] for item in data["checks"])
     for key in ("PASS", "FAIL", "SKIPPED", "INCONCLUSIVE"):
         assert data["summary"][key] == counts[key]

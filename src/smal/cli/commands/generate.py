@@ -7,10 +7,10 @@ from typing import Annotated
 import typer
 
 from smal.cli import display
-from smal.cli.arguments import MachineFile
+from smal.cli.arguments import Dispatch, MachineFile
 from smal.cli.loading import load_machine
 from smal.codegen import GeneratedFile
-from smal.codegen.c import CBackend, COptions, CTypeError
+from smal.codegen.c import CBackend, COptions, CTypeError, DispatchStrategy
 
 
 def _write(source: Path, output: Path, files: tuple[GeneratedFile, ...], force: bool) -> None:
@@ -49,10 +49,11 @@ def run(
         str | None, typer.Option(metavar="NAME", help="Override the C symbol prefix only")
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace differing output files")] = False,
+    dispatch: Dispatch = DispatchStrategy.SWITCH,
 ) -> None:
     """Generate a C11 header and source file."""
     try:
-        options = COptions(prefix=prefix)
+        options = COptions(prefix=prefix, dispatch=dispatch)
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="--prefix") from error
     machine = load_machine(path)

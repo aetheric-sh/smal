@@ -52,6 +52,7 @@ class CCase:
     """An event case with guarded blocks in execution order."""
 
     event: str
+    handler: str
     blocks: tuple[str, ...]
 
 
@@ -110,7 +111,10 @@ def _states(machine: MachineIR, names: CIdentifiers, blocks: tuple[str, ...]) ->
         CState(
             names.states[state],
             None if state in machine.final else names.state_handlers[state],
-            tuple(CCase(names.events[event], tuple(body)) for event, body in groups[state].items()),
+            tuple(
+                CCase(names.events[event], f"{names.state_handlers[state]}_case_{i}", tuple(body))
+                for i, (event, body) in enumerate(groups[state].items())
+            ),
         )
         for state in machine.states
     )

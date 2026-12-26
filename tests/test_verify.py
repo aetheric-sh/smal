@@ -12,7 +12,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from smal import Machine
-from smal.codegen.c import CBackend, COptions
+from smal.codegen.c import CBackend, COptions, DispatchStrategy
 from smal.core.exploration import Status
 from smal.core.interpreter import RangeError, simulate
 from smal.core.semantics import lower
@@ -37,9 +37,10 @@ def _cli(*args):
 @pytest.mark.parametrize(
     ("name", "count"), [("counter", 9), ("traffic_light", 10), ("turnstile", 4), ("review", 6)]
 )
-def test_examples(name, count):
+@pytest.mark.parametrize("strategy", DispatchStrategy)
+def test_examples(name, count, strategy):
     """Verify every reachable dispatch, including refusals and final states."""
-    run = _cli(f"examples/{name}/{name}.smal", "--timeout", "30")
+    run = _cli(f"examples/{name}/{name}.smal", "--timeout", "30", "--dispatch", strategy)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "Product configuration bound:" in run.stdout
     assert f"Reference dispatches: {count}" in run.stdout
@@ -155,7 +156,7 @@ states:
 """),
         search_limit=1,
     )
-    result = verify(machine)
+    result = verify(machine, backend=CBackend(COptions(dispatch="table")))
     assert result.status is Status.FAIL
     assert result.trace == ("tick", "tick")
     assert result.reason == result.reference.reason
@@ -169,9 +170,10 @@ states:
 
 
 @COMPILER
+@pytest.mark.parametrize("strategy", DispatchStrategy)
 @settings(max_examples=12, deadline=None, derandomize=True)
 @given(limit=st.integers(1, 8), start=st.integers(-8, 0), step=st.integers(1, 4))
-def test_generated_machines(limit, start, step):
+def test_generated_machines(strategy, limit, start, step):
     """Exercise generated bounded machines through both compiled targets in CI."""
     machine = lower(
         Machine.from_yaml(f"""
@@ -197,7 +199,7 @@ states:
         update: {{n: {start}, flag: false}}
 """)
     )
-    result = verify(machine, backend=CBackend(COptions(prefix="unit")))
+    result = verify(machine, backend=CBackend(COptions(prefix="unit", dispatch=strategy)))
     assert result.status is Status.PASS, result.reason
     assert result.reference.dispatches == 2 * ((limit - start) // step + 1)
 

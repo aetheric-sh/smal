@@ -1,0 +1,39 @@
+{% extends "machine.c.j2" %}
+{% block handlers %}
+{% for state in model.states %}
+{% for case in state.cases %}
+
+static {{ types.step }} {{ case.handler }}({{ names.machine_type }} *machine)
+{
+{% for block in case.blocks %}
+{{ block | indent(4, true) }}
+{% endfor %}
+    return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
+}
+{% endfor %}
+{% endfor %}
+{% endblock %}
+
+{% block dispatch %}
+    /* Unspecified state/event pairs have null handlers, including final states. */
+    static {{ types.step }} (*const handlers[{{ model.states | length }}][{{ names.events | length }}])({{ names.machine_type }} *) = {
+{% for state in model.states %}
+{% for case in state.cases %}
+        [{{ state.name }}][{{ case.event }}] = {{ case.handler }},
+{% endfor %}
+{% endfor %}
+    };
+
+    if ((uintmax_t)event >= {{ names.events | length }}u) {
+        return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_UNKNOWN_EVENT }} };
+    }
+    if ((uintmax_t)machine->state >= {{ model.states | length }}u) {
+        return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_INVALID_CONFIGURATION }} };
+    }
+
+    {{ types.step }} (*handler)({{ names.machine_type }} *) = handlers[machine->state][event];
+    if (handler == NULL) {
+        return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
+    }
+    return handler(machine);
+{% endblock %}

@@ -1,6 +1,6 @@
 # SMAL code generation
 
-The C backend generates allocation-free C11 using switch-based dispatch. Table-driven C, C++, and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
+The C backend generates allocation-free C11 using switch or table dispatch. C++ and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
 
 ## Pipeline
 
@@ -36,7 +36,8 @@ codegen/
     ├── model.py        # Define the data passed to C templates
     └── templates/
         ├── machine.h.j2
-        ├── machine.c.j2
+        ├── machine.c.j2   # Shared API implementation and default switch dispatch
+        ├── table.c.j2     # Table handlers and lookup
         └── verify.c.j2    # Standalone verification probe
 ```
 
@@ -46,7 +47,7 @@ Add future language packages alongside `c/`. Start with C-specific emitters and 
 
 `smal.codegen.Backend` is a structural protocol. Each configured backend implements `generate(machine: MachineIR) -> tuple[GeneratedFile, ...]`. A `GeneratedFile` holds a relative `pathlib.Path` and text content. The backend returns unique paths in deterministic order. The caller selects the output directory and handles writes.
 
-`smal.codegen.c.COptions()` leaves the symbol prefix to the machine name mapper. An explicit `COptions(prefix="device")` requests symbols such as `device_dispatch`. The prefix applies to symbols only. C11 and switch dispatch are fixed for M5. The packaged Jinja2 templates render the header first, then the implementation. Missing template attributes raise an error.
+`smal.codegen.c.COptions()` leaves the symbol prefix to the machine name mapper. An explicit `COptions(prefix="device")` requests symbols such as `device_dispatch`. The prefix applies to symbols only. Choose `dispatch="switch"` (default) or `dispatch="table"` independently of the prefix. The packaged Jinja2 templates render the header first, then the implementation. Missing template attributes raise an error.
 
 Run this from the repository root to write both files under `build/generated` while preserving the hand-written counter reference.
 
@@ -65,6 +66,23 @@ for artifact in CBackend().generate(machine):
 ```
 
 Compile the generated source with `cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o`.
+
+## Dispatch strategies
+
+```python
+from smal.codegen.c import CBackend, COptions
+from smal.verification import verify
+
+backend = CBackend(COptions(dispatch="table", prefix="device"))
+header, source = backend.generate(machine)
+result = verify(machine, backend=backend)
+```
+
+The switch implementation selects a state handler and then switches on the event. The table implementation stores a constant matrix of function pointers indexed by the contiguous, zero-based state and event enums. C11 designated initializers populate one slot per declared state/event pair. The remaining slots are null and dispatch returns a refusal. The event and state indices are checked before lookup, including for invalid enum values.
+
+A populated cell calls a single handler for that state/event pair. It runs the same guarded blocks as switch dispatch, preserving guard order, fallback behavior, simultaneous updates, rollback and ordered effects. If no guard matches, it returns a refusal. The matrix is shared by all instances and requires one function pointer per state/event combination. Its size is independent of context bounds. Both implementations use the same header, initialization and context checks.
+
+Run `smal verify FILE --dispatch table` and `smal verify FILE --dispatch switch` to check both implementations independently. The report command accepts the same option and records it in the reproduction command and the JSON `dispatch` field.
 
 ## C identifiers
 

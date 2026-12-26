@@ -6,7 +6,7 @@ import pytest
 from ruamel.yaml import YAML
 
 from smal import Machine
-from smal.codegen.c import CBackend, COptions, build_model, emit_literal
+from smal.codegen.c import CBackend, COptions, DispatchStrategy, build_model, emit_literal
 from smal.core.semantics import lower
 
 EXAMPLES = Path(__file__).parents[2] / "examples"
@@ -23,11 +23,12 @@ def _render(tmp_path, machine, options):
 
 
 @pytest.mark.parametrize("stem", ["counter", "traffic_light", "review", "turnstile"])
-def test_trace(tmp_path, compile_and_run, stem):
+@pytest.mark.parametrize("dispatch", DispatchStrategy)
+def test_trace(tmp_path, compile_and_run, stem, dispatch):
     """Check each result, snapshot and ordered effect against the M0 fixtures."""
     folder = EXAMPLES / stem
     machine = lower(Machine.from_file(folder / f"{stem}.smal"))
-    options = COptions(prefix="device" if stem == "review" else None)
+    options = COptions(prefix="device" if stem == "review" else None, dispatch=dispatch)
     header, source = _render(tmp_path, machine, options)
     assert (header, source) == (Path(f"{stem}.h"), Path(f"{stem}.c"))
     model = build_model(machine, options)
@@ -69,7 +70,8 @@ def test_trace(tmp_path, compile_and_run, stem):
     compile_and_run("\n".join(lines) + "\n", tmp_path / source)
 
 
-def test_no_effects(tmp_path, compile_and_run):
+@pytest.mark.parametrize("dispatch", DispatchStrategy)
+def test_no_effects(tmp_path, compile_and_run, dispatch):
     """Separate unknown events, unused events and invalid configurations."""
     machine = lower(
         Machine.from_yaml("""
@@ -83,7 +85,7 @@ states:
     transitions: [{on: tick}]
 """)
     )
-    _, source = _render(tmp_path, machine, COptions())
+    _, source = _render(tmp_path, machine, COptions(dispatch=dispatch))
     compile_and_run(
         """
 #include "pulse.h"
@@ -96,10 +98,18 @@ int main(void) {
     assert(pulse_dispatch(&m, PULSE_EVENT_TICK).result == PULSE_ACCEPTED);
     assert(pulse_dispatch(&m, PULSE_EVENT_UNUSED).result == PULSE_REFUSED);
     assert(pulse_dispatch(&m, (pulse_event_t)99).error == PULSE_ERROR_UNKNOWN_EVENT);
+    assert(pulse_dispatch(&m, (pulse_event_t)-1).error == PULSE_ERROR_UNKNOWN_EVENT);
+    assert(pulse_dispatch(&m, (pulse_event_t)2).error == PULSE_ERROR_UNKNOWN_EVENT);
+    assert(m.state == PULSE_STATE_READY && m.context.x == 0);
     m.context.x = -3;
     assert(pulse_dispatch(&m, PULSE_EVENT_TICK).error == PULSE_ERROR_INVALID_CONFIGURATION);
     assert(m.context.x == -3);
     assert(pulse_init(&m));
+    m.state = (pulse_state_t)-1;
+    assert(pulse_dispatch(&m, PULSE_EVENT_TICK).error == PULSE_ERROR_INVALID_CONFIGURATION);
+    m.state = (pulse_state_t)1;
+    assert(pulse_dispatch(&m, PULSE_EVENT_TICK).error == PULSE_ERROR_INVALID_CONFIGURATION);
+    assert(pulse_dispatch(&m, (pulse_event_t)2).error == PULSE_ERROR_UNKNOWN_EVENT);
     m.state = (pulse_state_t)99;
     assert(pulse_dispatch(&m, PULSE_EVENT_TICK).error == PULSE_ERROR_INVALID_CONFIGURATION);
 }

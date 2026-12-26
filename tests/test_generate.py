@@ -82,3 +82,17 @@ states:
     assert result.returncode == 1
     assert "SMAL3001" in result.stderr and "wide.smal:5" in result.stderr
     assert not output.exists()
+
+
+def test_table_generation(tmp_path):
+    """Keep prefix overrides, filenames and overwrite safeguards across strategies."""
+    assert _generate(tmp_path, "--prefix", "device").returncode == 0
+    header = tmp_path / "counter.h"
+    original = header.read_bytes()
+    options = ("--prefix", "device", "--dispatch", "table")
+    assert _generate(tmp_path, *options).returncode == 2
+    assert _generate(tmp_path, *options, "--force").returncode == 0
+    assert header.read_bytes() == original
+    assert "[DEVICE_STATE_READY][DEVICE_EVENT_RESET]" in (tmp_path / "counter.c").read_text()
+    assert _generate(tmp_path, *options).returncode == 0
+    assert _generate(tmp_path, "--dispatch", "invalid").returncode == 2

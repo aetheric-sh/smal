@@ -7,7 +7,7 @@ import pytest
 
 from smal import Machine
 from smal.codegen import Backend, GeneratedFile
-from smal.codegen.c import COptions
+from smal.codegen.c import CBackend, COptions, DispatchStrategy
 from smal.core.ir import MachineIR
 from smal.core.semantics import lower
 
@@ -61,3 +61,23 @@ def test_invalid_prefix(prefix: str) -> None:
     """Reject prefixes that cannot safely start public C identifiers."""
     with pytest.raises(ValueError, match="C prefix"):
         COptions(prefix=prefix)
+
+
+def test_dispatch_options():
+    """Share a public ABI while changing the actual implementation."""
+    machine = lower(
+        Machine.from_file(Path(__file__).parents[2] / "examples/traffic_light/traffic_light.smal")
+    )
+    default = CBackend().generate(machine)
+    assert COptions().dispatch is DispatchStrategy.SWITCH
+    assert default == CBackend(COptions(dispatch="switch")).generate(machine)
+    table = CBackend(COptions(dispatch="table")).generate(machine)
+    assert default[0] == table[0]
+    assert "switch (machine->state)" in default[1].content
+    source = table[1].content
+    assert "switch (" not in source
+    assert "handlers[machine->state][event]" in source
+    assert source.count("[TRAFFIC_LIGHT_STATE_RED][TRAFFIC_LIGHT_EVENT_ADVANCE]") == 1
+    assert "(*const handlers[3][2])" in source
+    with pytest.raises(ValueError, match="DispatchStrategy"):
+        COptions(dispatch="invalid")

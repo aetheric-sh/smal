@@ -21,6 +21,7 @@ bool {{ names.functions.init }}({{ names.machine_type }} *machine)
     };
     return true;
 }
+{% block handlers %}
 {% for state in model.states if state.handler %}
 
 static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {{ types.event }} event)
@@ -39,6 +40,7 @@ static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {
     return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
 }
 {% endfor %}
+{% endblock %}
 
 {{ types.step }} {{ names.functions.dispatch }}({{ names.machine_type }} *machine, {{ types.event }} event)
 {
@@ -52,6 +54,7 @@ static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {
     }
 
 {% endif %}
+{% block dispatch %}
     switch (event) {
 {% for event in names.events.values() %}
     case {{ event }}:
@@ -73,4 +76,5 @@ static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {
     default:
         return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_INVALID_CONFIGURATION }} };
     }
+{% endblock %}
 }

@@ -115,7 +115,8 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 - [ ] Add internal raises, bounded FIFO queues, and run-to-completion dispatch. Test self-raising loops, queue overflow, and preservation of the original result.
 - [ ] Add bounded deferral and replay, then timer activation, cancellation, and expiration inputs.
 - [ ] Extend estimates, snapshots, and equivalence comparisons for every new configuration component. Check repeated internal configurations during dispatch.
-- [ ] Add table-driven C generation and optional debug hooks.
+- [x] Add [table-driven C generation](../src/smal/codegen/README.md#dispatch-strategies) and verify both dispatch strategies.
+- [ ] Add optional debug hooks.
 
 **Done when** each feature passes interpreter and C tests, both backends pass equivalence checks, and release builds omit debug hooks.
 

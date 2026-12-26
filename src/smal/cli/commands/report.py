@@ -10,8 +10,9 @@ from typing import Annotated
 import typer
 
 from smal.cli import display
-from smal.cli.arguments import Configurations, Dispatches, MachineFile, Timeout
+from smal.cli.arguments import Configurations, Dispatch, Dispatches, MachineFile, Timeout
 from smal.cli.output import write_output
+from smal.codegen.c import DispatchStrategy
 from smal.core.exploration import DEFAULT_CONFIGURATIONS, DEFAULT_DISPATCHES, Status
 from smal.core.semantics.lowering import DEFAULT_SEARCH_LIMIT
 from smal.report import Report, build_report
@@ -87,6 +88,7 @@ def run(
     max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
     max_dispatches: Dispatches = DEFAULT_DISPATCHES,
     timeout: Timeout = None,
+    dispatch: Dispatch = DispatchStrategy.SWITCH,
 ) -> None:
     """Report validation, exploration and generated C verification results."""
     terminal = format_ == ReportFormat.TEXT and output is None
@@ -96,6 +98,7 @@ def run(
         ):
             report = build_report(
                 path,
+                dispatch=dispatch,
                 search_limit=search_limit,
                 max_configurations=max_configurations,
                 max_dispatches=max_dispatches,

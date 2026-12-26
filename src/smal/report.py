@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 
+from smal.codegen.c import CBackend, COptions, DispatchStrategy
 from smal.core.diagnostics import (
     Diagnostic,
     Severity,
@@ -40,6 +41,7 @@ class Report(BaseModel):
 
     input_file: str
     smal_version: str
+    dispatch: DispatchStrategy
     command: list[str]
     limits: dict[str, int | None]
     status: Status
@@ -209,12 +211,14 @@ def _targets(progress: VerificationProgress, blocked: str, rollback: bool) -> li
 def build_report(
     path: Path,
     *,
+    dispatch: DispatchStrategy | str = DispatchStrategy.SWITCH,
     search_limit: int = DEFAULT_SEARCH_LIMIT,
     max_configurations: int = DEFAULT_CONFIGURATIONS,
     max_dispatches: int = DEFAULT_DISPATCHES,
     timeout: int | None = None,
 ) -> Report:
     """Validate once, preserving all completed checks if any prerequisite fails."""
+    options = COptions(dispatch=dispatch)
     validation = ValidationProgress()
     machine, diagnostics = analyze_file(path, search_limit=search_limit, progress=validation)
     status = Status.PASS
@@ -224,7 +228,15 @@ def build_report(
     limits = dict(
         max_configurations=max_configurations, max_dispatches=max_dispatches, timeout=timeout
     )
-    command = ["smal", "report", str(path), "--search-limit", str(search_limit)]
+    command = [
+        "smal",
+        "report",
+        str(path),
+        "--dispatch",
+        str(options.dispatch),
+        "--search-limit",
+        str(search_limit),
+    ]
     for option, value in limits.items():
         if value is not None:
             command.extend(["--" + option.replace("_", "-"), str(value)])
@@ -244,7 +256,7 @@ def build_report(
         for name in ("Reachable input coverage", *Property):
             checks.append(Finding(stage="Reference", name=name, status="SKIPPED", detail=blocked))
     else:
-        result = verify(machine, progress=progress, **limits)
+        result = verify(machine, backend=CBackend(options), progress=progress, **limits)
         status, trace = result.status, result.trace
         checks.extend(_reference(machine, result))
         rollback = result.reference.range_error is not None
@@ -257,6 +269,7 @@ def build_report(
     return Report(
         input_file=str(path),
         smal_version=version("smal-lang"),
+        dispatch=options.dispatch,
         command=command,
         limits={"search_limit": search_limit, **limits},
         status=status,

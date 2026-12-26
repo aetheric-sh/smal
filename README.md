@@ -82,12 +82,22 @@ Only DSL **updates** modify machine context. **Raises** enqueue internal events.
 
 ## Codegen
 
-Generate an allocation-free C11 machine with switch-based dispatch and caller-owned storage.
+Generate an allocation-free C11 machine with caller-owned storage. Dispatch defaults to `switch`.
 
 ```sh
 uv run smal generate examples/counter/counter.smal --output build/generated
 cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o
 ```
+
+Select `--dispatch table` to generate a read-only state-by-event table of function pointers. Both strategies produce the same public header. Use separate output directories to keep both implementations.
+
+```sh
+uv run smal generate examples/counter/counter.smal --dispatch table -o build/table
+uv run smal verify examples/counter/counter.smal --dispatch table
+uv run smal report examples/counter/counter.smal --dispatch table --format json -o build/table/report.json
+```
+
+The table uses one pointer slot per state and declared event combination. Empty slots refuse the input, including events in final states. For machines with many unused combinations, compare the compiled size with the switch implementation. Each verification run tests the selected strategy.
 
 The command validates the machine, creates the output directory and prints the paths to `counter.h` and `counter.c`. The machine name determines the filenames. Pass `--prefix device` to use C symbols such as `device_init` and `device_dispatch` while keeping the filenames.
 
@@ -95,7 +105,7 @@ Use `-o DIR` or `--output DIR` to select the required destination. Identical fil
 
 Exit status is 0 on success, 1 for validation or C type errors and 2 for invalid arguments, output conflicts or file access errors. Diagnostics go to stderr.
 
-See the [code generation guide](src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Table-driven dispatch, custom templates, optional debug hooks, C++ and Rust are planned extensions.
+See the [code generation guide](src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Custom templates, optional debug hooks, C++ and Rust are planned extensions.
 
 ## Testing
 
@@ -269,7 +279,7 @@ uv run smal report examples/counter/counter.smal --format json -o build/counter.
 
 The default is text on stdout. `--output FILE` or `-o FILE` creates missing parent directories and replaces the selected report file. It leaves stdout empty. The input machine and output symlinks are protected. File output and JSON are free of progress indicators and terminal styling. Failed and incomplete runs still produce reports. Argument and file access errors go to stderr with exit code 2.
 
-Each report records the input, SMAL version, reproducible command, effective limits, overall status and a list of checks grouped by stage. The command records analysis options independently of output format and destination. Compiler arguments use filenames relative to the temporary build directory. Checks include available evidence such as source diagnostics, state-space bounds, dispatch counts by event and matched dispatches for each C executable.
+Each report records the input, SMAL version, C dispatch strategy, reproducible command, effective limits, overall status and a list of checks grouped by stage. The command records analysis options independently of output format and destination. Compiler arguments use filenames relative to the temporary build directory. Checks include available evidence such as source diagnostics, state-space bounds, dispatch counts by event and matched dispatches for each C executable.
 
 | Check outcome | Meaning |
 | --- | --- |
