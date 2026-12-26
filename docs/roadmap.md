@@ -123,11 +123,11 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 #### Machine validation reports
 
-- [ ] Generate a full report for a machine on stdout or write it to a user-selected file. Support readable text and structured JSON from the same results.
-- [ ] Identify the input file, SMAL version, commands, options and resource limits. Summarize the overall outcome and counts of passed, failed, inconclusive and skipped checks, errors and warnings.
-- [ ] Break down the [verification pipeline](../README.md#pipeline) by stage and individual check. Describe what ran, what it examined and what it found. Include relevant bounds, coverage, diagnostic codes, source locations and replayable counterexamples.
-- [ ] Give each check a PASS, FAIL, INCONCLUSIVE or SKIPPED outcome. Show warnings and errors alongside the outcome so a passing check can still carry warnings. Explain why a check stopped or was skipped, including failed prerequisites.
-- [ ] Test matching file and stdout results for successful runs, warnings, invalid YAML, semantic errors, failed invariants and exhausted exploration budgets. Keep progress and terminal styling out of report files and JSON output.
+- [x] Generate a [full report](../README.md#validation-reports) for a machine on stdout or write it to a user-selected file. Support readable text and structured JSON from the same results.
+- [x] Identify the input file, SMAL version, commands, options and resource limits. Summarize the overall outcome and counts of passed, failed, inconclusive and skipped checks, errors and warnings.
+- [x] Break down the [verification pipeline](../README.md#pipeline) by stage and individual check. Describe what ran, what it examined and what it found. Include relevant bounds, coverage, diagnostic codes, source locations and replayable counterexamples.
+- [x] Give each check a PASS, FAIL, INCONCLUSIVE or SKIPPED outcome. Show warnings and errors alongside the outcome so a passing check can still carry warnings. Explain why a check stopped or was skipped, including failed prerequisites.
+- [x] Test matching file and stdout results for successful runs, warnings, invalid YAML, semantic errors, failed invariants and exhausted exploration budgets. Keep progress and terminal styling out of report files and JSON output.
 
 #### CLI experience
 

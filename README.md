@@ -181,6 +181,7 @@ Run `uv run smal` for the command list or add `-h` or `--help` to any command. U
 | [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
 | [`generate FILE -o DIR`](#codegen) | Write a C11 header and source file |
 | [`verify FILE`](#verifying-generated-c) | Compare the interpreter against both compiled C builds |
+| [`report FILE`](#validation-reports) | Run the pipeline and report every check as text or JSON |
 
 The Typer CLI uses Rich for interactive help, diagnostics, progress and summary tables. Redirecting a stream keeps that stream plain. Progress appears only when both stdout and stderr are interactive. Set `NO_COLOR=1` to disable styling, tables and progress. CI sessions also use plain output. Diagnostics go to stderr. Simulation always writes JSON Lines to stdout, including in a terminal.
 
@@ -216,6 +217,52 @@ The decoder stops at the first YAML error. Structural validation runs after deco
 Each guard pair and each integer range check has a default budget of 10,000 [interval checks](docs/semantics.md#static-analysis-limits). Unresolved overlap blocks lowering. An unresolved range produces a warning and requires a runtime check.
 
 Python callers can use `smal.core.validation.validate_file(path)` to get the same diagnostics as a list. An empty list means no issues. Warnings go to stderr and do not change the success status. File access errors raise `OSError`.
+
+## Validation reports
+
+Use `smal report` to run the [verification pipeline](#pipeline) and see what each check examined. Use `smal validate` for a quick static check. A complete report needs the same [C compiler and sanitizer support](#verifying-generated-c) as `smal verify`.
+
+```sh
+uv run smal report examples/counter/counter.smal
+uv run smal report examples/counter/counter.smal --format json
+uv run smal report examples/counter/counter.smal -o build/counter.txt
+uv run smal report examples/counter/counter.smal --format json -o build/counter.json
+```
+
+The default is text on stdout. `--output FILE` or `-o FILE` creates missing parent directories and replaces the selected report file. It leaves stdout empty. The input machine and output symlinks are protected. File output and JSON are free of progress indicators and terminal styling. Failed and incomplete runs still produce reports. Argument and file access errors go to stderr with exit code 2.
+
+Each report records the input, SMAL version, reproducible command, effective limits, overall status and a list of checks grouped by stage. The command records analysis options independently of output format and destination. Compiler arguments use filenames relative to the temporary build directory. Checks include available evidence such as source diagnostics, state-space bounds, dispatch counts by event and matched dispatches for each C executable.
+
+| Check outcome | Meaning |
+| --- | --- |
+| PASS | The check completed successfully. Warnings may still require attention. |
+| FAIL | The check found a violation or failed to build the target. |
+| INCONCLUSIVE | The check could not establish its result, for example because exploration stopped early. |
+| SKIPPED | A prerequisite stopped the check from running or the check did not apply. |
+
+The summary counts outcomes separately from warnings and errors. A failed check without a coded diagnostic counts as one error. Overall PASS, FAIL and INCONCLUSIVE exit with 0, 1 and 3 respectively. A behavioral counterexample includes the input trace and a replay command. An empty trace identifies an initial failure.
+
+Use `--search-limit` to set the interval budget per guard overlap or range check (default 10,000). An unresolved guard overlap stops the report as INCONCLUSIVE. An unresolved range produces a warning and permits runtime verification. The [exploration limits](#exploring-a-machine) and verification timeout also apply.
+
+```sh
+# Exercise warnings, a replayable failure and an incomplete search.
+uv run smal report examples/counter/counter.smal --search-limit 1
+uv run smal report tests/fixtures/exploration/invariant.smal
+uv run smal report examples/counter/counter.smal --max-dispatches 1
+```
+
+Python callers can use the same structured results.
+
+```python
+from pathlib import Path
+
+from smal.report import build_report
+
+report = build_report(Path("examples/counter/counter.smal"), timeout=30)
+print(report.status, report.summary)
+for check in report.checks:
+    print(check.stage, check.name, check.status, check.detail)
+```
 
 ## Loading a machine in Python
 

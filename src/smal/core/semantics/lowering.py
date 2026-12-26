@@ -6,19 +6,24 @@ from itertools import combinations
 
 from smal.core.ast.machine import Machine
 from smal.core.ast.machine import Transition as TransitionAST
-from smal.core.diagnostics import Diagnostic, Severity
+from smal.core.diagnostics import Diagnostic, Severity, ValidationPhase, ValidationProgress
 from smal.core.ir import Call, Domain, Expression, MachineIR, Transition
 from smal.core.loader import YamlPath
 from smal.core.semantics.ranges import SearchLimit, interval, witness
 from smal.core.semantics.resolution import Resolver, fail, require
 
+DEFAULT_SEARCH_LIMIT = 10_000
+
 
 class _Lowering(Resolver):
-    def __init__(self, machine: Machine, budget: int) -> None:
+    def __init__(self, machine: Machine, budget: int, progress: ValidationProgress) -> None:
         """Allocate a separate analysis budget for each proof obligation."""
         super().__init__(machine)
         self.budget = budget
-        self.warnings = []
+        self.progress = progress
+        progress.predicates = len(machine.invariants)
+        progress.guard_pairs = progress.range_checks = 0
+        progress.warnings.clear()
 
     def graph(self) -> None:
         machine = self.machine
@@ -92,6 +97,7 @@ class _Lowering(Resolver):
         return Transition(state, t.on, t.target or state, guard, tuple(updates), tuple(calls), span)
 
     def check_overlap(self, a: Transition, b: Transition) -> None:
+        self.progress.guard_pairs += 1
         if a == b:
             fail("SMAL2104", "Duplicate transition", b.span, a.span)
         guards = (a.guard, b.guard)
@@ -153,6 +159,7 @@ class _Lowering(Resolver):
     ) -> None:
         if domain.kind != "int":
             return
+        self.progress.range_checks += 1
         updates = t.updates if post else ()
 
         def violation(box):
@@ -170,7 +177,7 @@ class _Lowering(Resolver):
         try:
             match = witness(self.domains, expressions, violation, self.budget)
         except SearchLimit:
-            self.warnings.append(
+            self.progress.warnings.append(
                 Diagnostic(
                     "SMAL2203",
                     Severity.WARNING,
@@ -187,14 +194,18 @@ class _Lowering(Resolver):
             )
 
     def run(self) -> MachineIR:
+        self.progress.phase = ValidationPhase.DECLARATIONS
         self.build()
+        self.progress.phase = ValidationPhase.GRAPH
         self.graph()
+        self.progress.phase = ValidationPhase.INVARIANTS
         machine = self.machine
         invariants = []
         for name in sorted(machine.invariants):
             predicate = self.resolve(machine.expression(("invariants", name)), guard=True)
             require(predicate.kind, "bool", predicate.span)
             invariants.append((name, predicate))
+        self.progress.phase = ValidationPhase.TRANSITIONS
         transitions = []
         for state, definition in sorted(machine.states.items()):
             groups = defaultdict(list)
@@ -202,6 +213,7 @@ class _Lowering(Resolver):
                 groups[t.on].append(i)
             for event in sorted(groups):
                 transitions.extend(self.group(state, groups[event]))
+        self.progress.phase = ValidationPhase.RANGES
         for t in transitions:
             for name, expr in t.updates:
                 self.check_range(t, expr, self.domains[name], name)
@@ -218,17 +230,22 @@ class _Lowering(Resolver):
             tuple(self.context.values()),
             tuple(self.actions.values()),
             tuple(transitions),
-            tuple(self.warnings),
+            tuple(self.progress.warnings),
             tuple(invariants),
         )
 
 
-def lower(machine: Machine, *, search_limit: int = 10000) -> MachineIR:
+def lower(
+    machine: Machine,
+    *,
+    search_limit: int = DEFAULT_SEARCH_LIMIT,
+    progress: ValidationProgress | None = None,
+) -> MachineIR:
     """Validate an AST and return immutable IR or raise SemanticError.
 
     The search limit counts interval boxes per overlap or range check.
     """
-    analysis = _Lowering(machine, search_limit)
+    analysis = _Lowering(machine, search_limit, progress or ValidationProgress())
     try:
         return analysis.run()
     except RecursionError:

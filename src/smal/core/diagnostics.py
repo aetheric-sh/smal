@@ -1,7 +1,7 @@
 """Source positions and structured diagnostics shared by SMAL processing stages."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 
@@ -77,3 +77,26 @@ class Diagnostic:
     def __str__(self) -> str:
         """Format the primary finding without reading source files."""
         return f"{self.span.start}: {self.severity}[{self.code}]: {self.message}"
+
+
+class ValidationPhase(StrEnum):
+    """Sequential checks, in the order in which they become eligible."""
+
+    YAML = "YAML decoding"
+    STRUCTURE = "Machine structure and expression syntax"
+    DECLARATIONS = "Declarations, references and types"
+    GRAPH = "Initial and final states, targets and structural reachability"
+    INVARIANTS = "Invariant expressions"
+    TRANSITIONS = "Transitions, actions and guard determinism"
+    RANGES = "Update and action argument bounds"
+
+
+@dataclass(slots=True)
+class ValidationProgress:
+    """Track the last check entered, including when validation stops early."""
+
+    phase: ValidationPhase = ValidationPhase.YAML
+    predicates: int = 0
+    guard_pairs: int = 0
+    range_checks: int = 0
+    warnings: list[Diagnostic] = field(default_factory=list)

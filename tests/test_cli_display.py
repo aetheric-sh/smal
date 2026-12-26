@@ -121,3 +121,12 @@ def test_redirected():
         )
         assert result.returncode == 2
         assert not result.stdout and "Usage:" in result.stderr
+
+
+def test_report_terminal():
+    """Only the human-readable terminal report gets Rich markup and progress."""
+    code, output = _terminal("report", COUNTER, "--max-dispatches", "1")
+    assert code == 3 and "\x1b[" in output and "Overall  INCONCLUSIVE" in output
+    code, output = _terminal("report", COUNTER, "--format", "json", "--max-dispatches", "1")
+    assert code == 3 and "\x1b" not in output
+    assert json.loads(output)["status"] == "INCONCLUSIVE"

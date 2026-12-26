@@ -3,13 +3,15 @@
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum
 from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 from smal.codegen.c import CBackend, CTypeError
+from smal.core.diagnostics import Diagnostic
 from smal.core.exploration import (
     DEFAULT_CONFIGURATIONS,
     DEFAULT_DISPATCHES,
@@ -20,12 +22,37 @@ from smal.core.exploration import (
 from smal.core.ir import MachineIR
 from smal.verification.harness import Harness, render_probe
 
+BATCH_SIZE = 4096
 STRICT = ("-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion", "-Wsign-compare", "-pedantic")
 SANITIZERS = (
     "-fsanitize=address,undefined",
     "-fno-sanitize-recover=all",
     "-fno-omit-frame-pointer",
 )
+
+
+class TargetCheck(StrEnum):
+    """Steps that can independently stop verification of the generated target."""
+
+    GENERATE = "C11 generation"
+    DETERMINISM = "Byte-for-byte determinism"
+    BUILD = "Strict C11 compilation"
+    SANITIZE = "ASan/UBSan compilation"
+    COMPARE = "C11 initial snapshot and dispatch equivalence"
+    COMPARE_SANITIZED = "ASan/UBSan initial snapshot and dispatch equivalence"
+
+
+@dataclass(slots=True)
+class VerificationProgress:
+    """Record completed work and partial batch coverage for this verification run."""
+
+    active: TargetCheck | None = None
+    passed: set[TargetCheck] = field(default_factory=set)
+    commands: dict[TargetCheck, list[str]] = field(default_factory=dict)
+    compared: dict[TargetCheck, int] = field(default_factory=dict)
+    diagnostic: Diagnostic | None = None
+    failure: Status | None = None
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +96,7 @@ def _compare(
     reference: CheckResult,
     harness: Harness,
     programs: dict[str, Path],
+    progress: VerificationProgress,
     deadline: float | None,
 ) -> Verification:
     # The initial pair and all matching successors lie on the diagonal of the
@@ -82,9 +110,12 @@ def _compare(
             for state in reference.predecessors
             for event in harness.machine.events
         )
-    while batch := list(islice(vectors, 4096)):
+    while batch := list(islice(vectors, BATCH_SIZE)):
         data = "".join(v.request for v in batch)
         for label, program in programs.items():
+            phase = TargetCheck.COMPARE if label == "C11" else TargetCheck.COMPARE_SANITIZED
+            progress.active = phase
+            progress.compared.setdefault(phase, 0)
             run = _run([program], deadline, data)
             lines = run.stdout.splitlines()
             if not lines or lines[0] != harness.initial:
@@ -96,6 +127,7 @@ def _compare(
             for i, vector in enumerate(batch, 1):
                 actual = lines[i] if i < len(lines) else "no output"
                 if actual != vector.expected:
+                    progress.compared[phase] += i - 1
                     trace = (*reference.trace_to(vector.before), vector.event)
                     reason = (
                         f"{label} after {vector.event}: expected {vector.expected}, got {actual}"
@@ -109,7 +141,11 @@ def _compare(
                     reference,
                     f"{label} unexpected probe output or exit {run.returncode}: {run.stderr}",
                 )
-    _remaining(deadline)
+            progress.compared[phase] += len(batch)
+            _remaining(deadline)
+            if reference.range_error or progress.compared[phase] == reference.dispatches:
+                progress.passed.add(phase)
+    progress.active = None
     return Verification(reference.status, reference, reference.reason, reference.trace)
 
 
@@ -119,10 +155,15 @@ def _build_and_compare(
     directory: Path,
     deadline: float | None,
     backend: CBackend,
+    progress: VerificationProgress,
 ) -> Verification:
     files = backend.generate(machine)
+    progress.passed.add(TargetCheck.GENERATE)
+    progress.active = TargetCheck.DETERMINISM
     if files != backend.generate(machine):
         return Verification(Status.FAIL, reference, "C generation is not deterministic")
+    progress.passed.add(TargetCheck.DETERMINISM)
+    progress.active = TargetCheck.BUILD
     for file in files:
         (directory / file.path).write_bytes(file.content.encode("utf-8"))
     probe = render_probe(machine, directory, backend.options)
@@ -132,14 +173,23 @@ def _build_and_compare(
     sanitizers = SANITIZERS + (("-no-pie",) if sys.platform.startswith("linux") else ())
     for label, flags in (("C11", ()), ("ASan/UBSan", sanitizers)):
         program = directory / ("sanitized" if flags else "strict")
-        build = _run(
-            [os.getenv("CC", "cc"), *STRICT, *flags, source, probe, "-o", program], deadline
-        )
+        phase = TargetCheck.SANITIZE if flags else TargetCheck.BUILD
+        progress.active = phase
+        compiler = os.getenv("CC", "cc")
+        command = [compiler, *STRICT, *flags, source, probe, "-o", program]
+        progress.commands[phase] = [arg.name if isinstance(arg, Path) else arg for arg in command]
+        build = _run(command, deadline)
         if build.returncode:
             status = Status.INCONCLUSIVE if flags else Status.FAIL
-            return Verification(status, reference, f"{label} compilation failed: {build.stderr}")
+            return Verification(
+                status,
+                reference,
+                f"{label} compilation failed: {build.stderr}".replace(str(directory) + os.sep, ""),
+            )
+        progress.passed.add(phase)
         programs[label] = program
-    return _compare(reference, Harness(machine), programs, deadline)
+    progress.active = TargetCheck.COMPARE
+    return _compare(reference, Harness(machine), programs, progress, deadline)
 
 
 def verify(
@@ -149,8 +199,10 @@ def verify(
     max_dispatches: int = DEFAULT_DISPATCHES,
     timeout: float | None = None,
     backend: CBackend | None = None,
+    progress: VerificationProgress | None = None,
 ) -> Verification:
     """Check properties and compare generated C under a shared wall-clock budget."""
+    progress = progress or VerificationProgress()
     deadline = None if timeout is None else monotonic() + timeout
     reference = check(
         machine,
@@ -160,12 +212,14 @@ def verify(
     )
     if reference.status is not Status.PASS and not reference.range_error:
         return Verification(reference.status, reference, reference.reason, reference.trace)
+    progress.active = TargetCheck.GENERATE
     try:
         with TemporaryDirectory(prefix="smal-verify-") as directory:
             result = _build_and_compare(
-                machine, reference, Path(directory), deadline, backend or CBackend()
+                machine, reference, Path(directory), deadline, backend or CBackend(), progress
             )
     except CTypeError as error:
+        progress.diagnostic = error.diagnostic
         result = Verification(Status.FAIL, reference, str(error.diagnostic))
     except (TimeoutError, subprocess.TimeoutExpired):
         result = Verification(Status.INCONCLUSIVE, reference, "Time limit reached")
@@ -173,6 +227,9 @@ def verify(
         result = Verification(Status.INCONCLUSIVE, reference, "Memory exhausted")
     except OSError as error:
         result = Verification(Status.INCONCLUSIVE, reference, str(error))
+    if progress.active is not None:
+        progress.failure = result.status
+        progress.reason = result.reason
     if reference.range_error and result.trace is None:
         # Tool failures cannot erase an already proven reference violation.
         reason = f"{reference.reason}\n{result.reason}"

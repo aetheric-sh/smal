@@ -5,6 +5,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
+from smal.core.diagnostics import SourceSpan
 from smal.core.ir import Binding, Expression, MachineIR, Value
 
 
@@ -43,6 +44,11 @@ class Step:
 
 class RangeError(ArithmeticError):
     """A runtime bound violation. No state or effects are committed."""
+
+    def __init__(self, message: str, span: SourceSpan | None = None) -> None:
+        """Expose the offending expression to diagnostic consumers."""
+        super().__init__(message)
+        self.span = span
 
 
 _BINARY = {
@@ -107,7 +113,8 @@ def _checked(binding: Binding, expr: Expression, context: dict[str, Value]) -> V
     if domain.kind == "int" and not domain.minimum <= value <= domain.maximum:
         raise RangeError(
             f"{expr.span.start}: {binding.name} = {value} outside "
-            f"{domain.minimum}..{domain.maximum}"
+            f"{domain.minimum}..{domain.maximum}",
+            expr.span,
         )
     return value
 

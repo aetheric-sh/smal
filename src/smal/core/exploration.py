@@ -8,6 +8,7 @@ from math import prod
 from time import monotonic
 from types import MappingProxyType
 
+from smal.core.diagnostics import SourceSpan
 from smal.core.interpreter import (
     Configuration,
     RangeError,
@@ -56,6 +57,15 @@ class Status(StrEnum):
     INCONCLUSIVE = "INCONCLUSIVE"
 
 
+class Property(StrEnum):
+    """Reference properties checked during breadth-first exploration."""
+
+    INVARIANTS = "Invariants"
+    RANGES = "Runtime ranges"
+    DEADLOCKS = "Deadlock freedom"
+    REACHABILITY = "State reachability"
+
+
 Parent = tuple[Configuration, str] | None
 
 
@@ -78,6 +88,8 @@ class CheckResult:
     reason: str = ""
     trace: tuple[str, ...] | None = None
     range_error: tuple[Configuration, str] | None = None
+    violation: Property | None = None
+    location: SourceSpan | None = None
 
     @property
     def dispatches(self) -> int:
@@ -117,6 +129,8 @@ def check(
         reason: str = "",
         trace: tuple[str, ...] | None = None,
         range_error: tuple[Configuration, str] | None = None,
+        violation: Property | None = None,
+        location: SourceSpan | None = None,
     ) -> CheckResult:
         return CheckResult(
             status,
@@ -126,6 +140,8 @@ def check(
             reason,
             trace,
             range_error,
+            violation,
+            location,
         )
 
     failure = None
@@ -149,6 +165,8 @@ def check(
                         Status.FAIL,
                         f"Invariant {failed!r} failed in {current.state}",
                         _trace(parents, current),
+                        violation=Property.INVARIANTS,
+                        location=dict(machine.invariants)[failed].span,
                     )
                 accepted = False
                 for event in machine.events:
@@ -166,6 +184,8 @@ def check(
                                 str(error),
                                 (*_trace(parents, current), event),
                                 (current, event),
+                                Property.RANGES,
+                                error.span,
                             )
                         break
                     if deadline is not None and monotonic() >= deadline:
@@ -183,7 +203,10 @@ def check(
                 else:
                     if not accepted and current.state not in machine.final:
                         return result(
-                            Status.FAIL, f"Deadlock in {current.state}", _trace(parents, current)
+                            Status.FAIL,
+                            f"Deadlock in {current.state}",
+                            _trace(parents, current),
+                            violation=Property.DEADLOCKS,
                         )
             if failure:
                 return result(Status.FAIL, *failure)
@@ -193,5 +216,9 @@ def check(
 
     missing = sorted(set(machine.states) - visited_states)
     if missing:
-        return result(Status.FAIL, "Unreachable states: " + ", ".join(missing))
+        return result(
+            Status.FAIL,
+            "Unreachable states: " + ", ".join(missing),
+            violation=Property.REACHABILITY,
+        )
     return result(Status.PASS)

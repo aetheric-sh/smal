@@ -5,12 +5,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from smal.core.ast.machine import Machine
-from smal.core.diagnostics import Diagnostic, Severity
+from smal.core.diagnostics import Diagnostic, Severity, ValidationPhase, ValidationProgress
 from smal.core.expressions.lexer import LexError
 from smal.core.expressions.parser import ParseError
 from smal.core.ir import MachineIR
 from smal.core.loader import Document, LoadError, YamlPath, load
 from smal.core.semantics import SemanticError, lower
+from smal.core.semantics.lowering import DEFAULT_SEARCH_LIMIT
 
 
 def _source_path(loc: YamlPath, document: Document) -> YamlPath:
@@ -62,20 +63,28 @@ def _structural_errors(document: Document, error: ValidationError) -> list[Diagn
     )
 
 
-def analyze_file(path: str | Path) -> tuple[MachineIR | None, list[Diagnostic]]:
+def analyze_file(
+    path: str | Path,
+    *,
+    search_limit: int = DEFAULT_SEARCH_LIMIT,
+    progress: ValidationProgress | None = None,
+) -> tuple[MachineIR | None, list[Diagnostic]]:
     """Check structure, expression syntax and semantics in one file. I/O errors propagate."""
+    progress = progress or ValidationProgress()
+    progress.phase = ValidationPhase.YAML
     try:
         document = load(path)
+        progress.phase = ValidationPhase.STRUCTURE
         machine = Machine.model_validate(document.data, context=document)
     except LoadError as error:
         return None, [error.diagnostic]
     except ValidationError as error:
         return None, _structural_errors(document, error)
     try:
-        ir = lower(machine)
+        ir = lower(machine, search_limit=search_limit, progress=progress)
         return ir, list(ir.warnings)
     except SemanticError as error:
-        return None, [error.diagnostic]
+        return None, [*progress.warnings, error.diagnostic]
 
 
 def validate_file(path: str | Path) -> list[Diagnostic]:
