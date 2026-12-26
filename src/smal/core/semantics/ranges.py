@@ -25,6 +25,24 @@ class SearchLimit(Exception):
     """The search stopped without a proof or counterexample."""
 
 
+def operation_interval(op: str, operands: tuple[Interval, ...]) -> Interval:
+    """Bound one typed operation from the intervals of its immediate operands."""
+    left = operands[0]
+    if len(operands) == 1:
+        offset = 1 if op == "not" else 0
+        return offset - left[1], offset - left[0]
+    right = operands[1]
+    if op in ("==", "!="):
+        # Equality may hold in the interior even if all four corners differ.
+        possible = left[0] <= right[1] and right[0] <= left[1]
+        certain = left[0] == left[1] == right[0] == right[1]
+        if op == "!=":
+            return int(not possible), int(not certain)
+        return int(certain), int(possible)
+    values = [_OPERATIONS[op](a, b) for a, b in product(left, right)]
+    return min(values), max(values)
+
+
 def interval(expr: Expression, box: Box, enums: dict[str, tuple[str, ...]]) -> Interval:
     """Enclose every result in a box, encoding Booleans and enum members as integers."""
     memo = {}
@@ -41,20 +59,10 @@ def interval(expr: Expression, box: Box, enums: dict[str, tuple[str, ...]]) -> I
             value = node.value
             number = enums[node.kind].index(value) if isinstance(value, str) else int(value)
             return number, number
-        left = visit(node.args[0])
-        if len(node.args) == 1:
-            offset = 1 if node.op == "not" else 0
-            return offset - left[1], offset - left[0]
-        right = visit(node.args[1])
-        if node.op in ("==", "!="):
-            # Equality may hold in the interior even if all four corners differ.
-            possible = left[0] <= right[1] and right[0] <= left[1]
-            certain = left[0] == left[1] == right[0] == right[1]
-            if node.op == "!=":
-                return int(not possible), int(not certain)
-            return int(certain), int(possible)
-        values = [_OPERATIONS[node.op](a, b) for a, b in product(left, right)]
-        return min(values), max(values)
+        operands = (visit(node.args[0]),)
+        if len(node.args) == 2:
+            operands += (visit(node.args[1]),)
+        return operation_interval(node.op, operands)
 
     return visit(expr)
 

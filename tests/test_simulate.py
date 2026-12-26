@@ -21,7 +21,7 @@ def run(path: Path, *events: str) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.parametrize("name", ["counter", "turnstile", "review", "traffic_light"])
 def test_trace(name: str) -> None:
-    """Compare every input, verdict, state, full context and ordered effect list."""
+    """Compare every input, result, state, full context and ordered effect list."""
     folder = ROOT / "examples" / name
     expected = YAML(typ="safe", pure=True).load(folder / "trace.yaml")
     result = run(folder / f"{name}.smal", *(row["input"] for row in expected))

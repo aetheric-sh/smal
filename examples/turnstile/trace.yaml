@@ -1,4 +1,4 @@
-- {input: push, verdict: refused, state: Locked, context: {}, effects: []}
-- {input: coin, verdict: accepted, state: Unlocked, context: {}, effects: [[unlock], [beep]]}
-- {input: coin, verdict: refused, state: Unlocked, context: {}, effects: []}
-- {input: push, verdict: accepted, state: Locked, context: {}, effects: [[lock]]}
+- {input: push, result: refused, state: Locked, context: {}, effects: []}
+- {input: coin, result: accepted, state: Unlocked, context: {}, effects: [[unlock], [beep]]}
+- {input: coin, result: refused, state: Unlocked, context: {}, effects: []}
+- {input: push, result: accepted, state: Locked, context: {}, effects: [[lock]]}

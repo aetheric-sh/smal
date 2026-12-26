@@ -11,7 +11,7 @@ from types import MappingProxyType
 from smal.core.interpreter import (
     Configuration,
     RangeError,
-    Verdict,
+    Result,
     dispatch,
     initial_configuration,
     violated_invariant,
@@ -156,7 +156,7 @@ def check(
                         break
                     if deadline is not None and monotonic() >= deadline:
                         return exhausted("Time limit reached")
-                    accepted |= step.verdict == Verdict.ACCEPTED
+                    accepted |= step.result == Result.ACCEPTED
                     if failure and accepted:
                         break
                     successor = step.configuration

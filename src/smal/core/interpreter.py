@@ -16,7 +16,7 @@ class Configuration:
     context: tuple[tuple[str, Value], ...]
 
 
-class Verdict(StrEnum):
+class Result(StrEnum):
     """Whether a declared event was consumed."""
 
     ACCEPTED = "accepted"
@@ -36,7 +36,7 @@ class Step:
     """One completed dispatch including its resulting configuration."""
 
     event: str
-    verdict: Verdict
+    result: Result
     configuration: Configuration
     effects: tuple[Effect, ...] = ()
 
@@ -142,11 +142,11 @@ def dispatch(machine: MachineIR, configuration: Configuration, event: str) -> St
                 _checked(param, expr, after) for param, expr in zip(params, call.args, strict=True)
             )
             effects.append(Effect(call.name, args))
-        result = Configuration(transition.target, tuple(after.items()))
-        return Step(event, Verdict.ACCEPTED, result, tuple(effects))
+        next_configuration = Configuration(transition.target, tuple(after.items()))
+        return Step(event, Result.ACCEPTED, next_configuration, tuple(effects))
 
     # Validated final states have no outgoing transitions.
-    return Step(event, Verdict.REFUSED, configuration)
+    return Step(event, Result.REFUSED, configuration)
 
 
 def simulate(machine: MachineIR, events: Iterable[str]) -> Iterator[Step]:

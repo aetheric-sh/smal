@@ -12,13 +12,13 @@ For verification, an integer contributes `max - min + 1` possible values using t
 
 1. Accept one declared input at a time. An unknown input is an API error and leaves the machine unchanged.
 2. Select transitions matching the current state and event. Evaluate guards against the current context. Logical `and` and `or` short-circuit from left to right. Guards are pure.
-3. If none is enabled, return `refused` with unchanged state, unchanged context and no effects. Otherwise the verdict is `accepted`, even for a self-transition that changes nothing.
+3. If none is enabled, return `refused` with unchanged state, unchanged context and no effects. Otherwise the result is `accepted`, even for a self-transition that changes nothing.
 4. Evaluate **all** update expressions against the old context. Check each result against its destination domain. Stage the target state and updates together. Unassigned variables retain their values.
-5. Evaluate action arguments against the **new** context and check them against the declared parameters in positional order. After all checks succeed, commit the staged configuration. Return it with the original verdict and immutable action records in call order. The host performs I/O separately and cannot reenter dispatch or mutate the configuration.
+5. Evaluate action arguments against the **new** context and check them against the declared parameters in positional order. After all checks succeed, commit the staged configuration. Return it with the original result and immutable action records in call order. The host performs I/O separately and cannot reenter dispatch or mutate the configuration.
 
 ### Completion
 
-A machine is complete exactly when its current state belongs to `final`. Entering a final state follows the usual transition rules, including committing updates and recording actions once. The triggering transition is accepted. Completion requires no extra verdict or stored flag.
+A machine is complete exactly when its current state belongs to `final`. Entering a final state follows the usual transition rules, including committing updates and recording actions once. The triggering transition is accepted. Completion requires no extra result or stored flag.
 
 After completion, every declared input returns `refused` with unchanged state and context and no effects. Unknown inputs remain API errors. Starting a new run requires reinitialization.
 
@@ -65,7 +65,7 @@ The predecessor recorded on first discovery gives a shortest input path. An init
 
 ## Reference traces
 
-Start each file from a fresh machine and feed the rows in order. Each row records the input, verdict, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.
+Start each file from a fresh machine and feed the rows in order. Each row records the input, result, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.
 
 | Trace | Behavior to preserve |
 | --- | --- |
@@ -78,8 +78,8 @@ Start each file from a fresh machine and feed the rows in order. Each row record
 
 The following execution policy reserves behavior for future language extensions. The first release accepts only the fields in the language document.
 
-- **Queues.** Start with empty pending and deferred FIFOs of separately declared fixed capacities. Process the external input directly. Append raised events to pending in declaration order. Drain pending before returning. Follow-up events contribute effects in processing order and never replace the original verdict.
-- **Completion.** On entry to a final state, cancel timers and clear deferred events. Drain pending events as refusals without replay or new effects. Preserve the original input verdict.
+- **Queues.** Start with empty pending and deferred FIFOs of separately declared fixed capacities. Process the external input directly. Append raised events to pending in declaration order. Drain pending before returning. Follow-up events contribute effects in processing order and never replace the original result.
+- **Completion.** On entry to a final state, cancel timers and clear deferred events. Drain pending events as refusals without replay or new effects. Preserve the original input result.
 - **Deferral.** When no transition is enabled and the current state defers the event, append it to deferred and report `deferred` for an original input. Otherwise apply ordinary refusal. After each state change, following any raises, move entries no longer deferred by the destination to the pending tail in original order. Retain the others in order. Reevaluate guards at delivery.
 - **Timers.** Activation enables a modeled expiration input. Cancellation disables it. An eligible expiration clears activation before event processing. An inactive expiration is ineligible. Wall-clock scheduling belongs to the host.
 - **Runtime limits.** Require a positive fixed event budget per dispatch, including the original input. Count each event removed for processing. If work remains after the last allowed event, report `dispatch_limit`. A full queue on insertion reports `queue_overflow`. Bound effect storage by the event budget times the maximum actions per transition. Stage changes in fixed storage and on any machine error return the pre-dispatch configuration, error and no effects.

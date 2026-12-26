@@ -34,7 +34,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 - [x] Specify bounded booleans, integers, enums, guard expressions, arithmetic, overflow, transition selection, update ordering, refusal, and observable actions.
 - [x] Define queue overflow, deferral, replay, and a runtime termination policy suitable for fixed-memory C. Distinguish machine errors from verification resource limits.
 
-**Done when** each example has a hand-authored trace with unambiguous verdicts, states, context values, and ordered effects.
+**Done when** each example has a hand-authored trace with unambiguous results, states, context values, and ordered effects.
 
 ### M1 — Parser, AST, and diagnostics
 
@@ -68,7 +68,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M3 — Reference interpreter and simulation
 
-- [x] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, verdict, and ordered action records.
+- [x] Implement dispatch as a pure function of machine, immutable configuration, and event. Return the new configuration, result, and ordered action records.
 - [x] Test both [review outcomes](../examples/review/review.smal) and refusal after completion.
 - [x] Add programmatic sequence execution and `smal simulate`. Keep host I/O outside the interpreter.
 
@@ -85,10 +85,17 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M5 — Switch-based C generator
 
-- [ ] Lower the IR into a C rendering model and render deterministic headers and source with Jinja2 via `smal generate`.
-- [ ] Test exact-width storage, folded constants, safe widened intermediates and diagnostics for unsupported ranges.
-- [ ] Use caller-owned storage, explicit integer widths, and defined arithmetic. Keep generated machines independent and allocation-free.
-- [ ] Compile with strict warnings and run the M0 traces against generated C.
+- [x] Draft the reference C API in [counter.h](../examples/counter/counter.h) and [counter.c](../examples/counter/counter.c).
+- [x] Define the [backend protocol, generated files and C options](../src/smal/codegen/README.md#in-memory-generation-contract).
+- [x] Map machine symbols to unique C identifiers and handle reserved names and prefix overrides.
+- [x] Plan and test [C storage and arithmetic types](../src/smal/codegen/README.md#c-type-planning), folded constants and diagnostics for unsupported ranges.
+- [x] Emit typed C expressions with safe literal spelling, operand conversions and short-circuit evaluation.
+- [x] Lower simultaneous updates, target state changes and ordered action calls into staged C statements with range checks and rollback.
+- [x] Assemble declarations, context checks and grouped transition blocks into an immutable C target model.
+- [x] Render deterministic C headers and source with Jinja2.
+- [x] Expose C generation through `smal generate`.
+- [x] Use caller-owned storage, explicit integer widths, and defined arithmetic. Keep generated machines independent and allocation-free.
+- [x] Compile with strict warnings and run the M0 traces against generated C.
 
 **Done when** repeated builds produce byte-identical generated source and all example traces pass in C.
 
@@ -96,8 +103,8 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 - [ ] Build a test harness to restore and inspect complete C configurations and capture action records.
 - [ ] Implement `smal verify`. Compare initial configurations, then explore reachable reference and target pairs under every modeled input.
-- [ ] Compare verdicts, state, context, ordered actions and arguments, and errors. Repeat against a standalone sanitizer build.
-- [ ] Test the checker with deliberately incorrect guards, updates, targets, verdicts, and action ordering. Run generated small machines through the pipeline in CI.
+- [ ] Compare results, state, context, ordered actions and arguments, and errors. Repeat against a standalone sanitizer build.
+- [ ] Test the checker with deliberately incorrect guards, updates, targets, results, and action ordering. Run generated small machines through the pipeline in CI.
 
 **Release when** the counter and other supported examples pass the full [verification pipeline](../README.md#pipeline), seeded defects yield replayable failures, and incomplete searches never report PASS.
 
@@ -105,7 +112,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 ### M7 — Extended event semantics and C options
 
-- [ ] Add internal raises, bounded FIFO queues, and run-to-completion dispatch. Test self-raising loops, queue overflow, and preservation of the original verdict.
+- [ ] Add internal raises, bounded FIFO queues, and run-to-completion dispatch. Test self-raising loops, queue overflow, and preservation of the original result.
 - [ ] Add bounded deferral and replay, then timer activation, cancellation, and expiration inputs.
 - [ ] Extend estimates, snapshots, and equivalence comparisons for every new configuration component. Check repeated internal configurations during dispatch.
 - [ ] Add table-driven C generation and optional debug hooks.
@@ -130,7 +137,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 #### Interactive simulation study
 
 - [ ] Evaluate a launchable REPL using the existing interpreter. Compare a dedicated `smal repl FILE` command with an interactive mode for `smal simulate`.
-- [ ] Prototype loading a machine once, listing events, dispatching one event at a time, inspecting state and context, resetting and quitting. Show the verdict, changes and ordered effects after each step. Keep the session usable after invalid input.
+- [ ] Prototype loading a machine once, listing events, dispatching one event at a time, inspecting state and context, resetting and quitting. Show the result, changes and ordered effects after each step. Keep the session usable after invalid input.
 - [ ] Compare a scripted session against the same event sequence in batch simulation. Record the usability findings and decide whether to ship the REPL. Shipping it is optional.
 
 #### Developer tools and packaging
@@ -145,7 +152,7 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 - General liveness checks using cycle analysis and explicit fairness assumptions
 - Equivalent-state warnings and optional minimization using Hopcroft's algorithm where applicable
-- Consider choice and junction syntax if it simplifies real machines. Keep pseudostates out of the canonical IR. Require normalization to preserve guard timing, updates, ordered effects and verdicts.
+- Consider choice and junction syntax if it simplifies real machines. Keep pseudostates out of the canonical IR. Require normalization to preserve guard timing, updates, ordered effects and results.
 - Consider history and entry/exit points alongside hierarchical state machines.
 - Consider fork and join semantics alongside asynchronous and parallel states.
 - Cross-machine communication and cooperation

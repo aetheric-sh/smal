@@ -71,7 +71,7 @@ See the [expected trace](examples/turnstile/trace.yaml), [draft language specifi
 ### Design Invariants
 
 - **Run-to-completion semantics**: On successful completion, dispatch drains pending events in FIFO order before returning. Deferred events wait until eligible for replay.
-- **Refusal-as-a-verdict**: A completed dispatch reports whether the original input was consumed. Follow-up events do not overwrite that verdict.
+- **Dispatch result**: A completed dispatch reports whether the original input was consumed. Follow-up events do not overwrite that result.
 - **Bounded context only**: All context variables must have a finite, declared domain. Unbounded types are rejected at parse time.
 - **Bounded queues**: The DSL declares fixed capacities for pending and deferred events. Queue overflow is a runtime error distinct from refusal.
 - **Dispatch termination**: A bounded queue can still loop forever if each event raises its successor. Verification checks for repeated complete internal configurations during deterministic dispatch. The runtime must also guard against nontermination and report a distinct error.
@@ -82,12 +82,20 @@ Only DSL **updates** modify machine context. **Raises** enqueue internal events.
 
 ## Codegen
 
-- **Template-driven**: Jinja2 provides boilerplate templates for supported target languages with the option for users to roll their own
-- **Supported target**: C (first target for exhaustive equivalence testing)
-- **Roadmap targets**: C++, Rust
-- **Zero dynamic allocation**: No `malloc`/`new` (or equivalent) at runtime. Static allocation at build time is permitted.
-- **Table-driven or switch-based**: User-configurable. Tables are easier to diagram and reason about; switches are faster and less memory-intensive.
-- **Optional debug hooks**: Compile out of release builds via preprocessor / feature flags
+Generate an allocation-free C11 machine with switch-based dispatch and caller-owned storage.
+
+```sh
+uv run smal generate examples/counter/counter.smal --output build/generated
+cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o
+```
+
+The command validates the machine, creates the output directory and prints the paths to `counter.h` and `counter.c`. The machine name determines the filenames. Pass `--prefix device` to use C symbols such as `device_init` and `device_dispatch` while keeping the filenames.
+
+Use `-o DIR` or `--output DIR` to select the required destination. Identical files are left untouched. If either file differs, generation stops before writing either file. Use `--force` to replace differing regular files. Output symlinks and the input machine are protected even with `--force`.
+
+Exit status is 0 on success, 1 for validation or C type errors and 2 for invalid arguments, output conflicts or file access errors. Diagnostics go to stderr.
+
+See the [code generation guide](src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Table-driven dispatch, custom templates, optional debug hooks, C++ and Rust are planned extensions.
 
 ## Testing
 
@@ -109,7 +117,7 @@ Report the product-machine bound separately as the product of the reference and 
 | 2. State-space estimate | Report theoretical bounds before exploration | Potential resource limits |
 | 3. Property checks | Explore reachable configurations and check dispatch termination | Invariant violations, unreachable states, deadlocks, internal cycles |
 | 4. Generate and compile | Emit C and build with strict flags such as `-Wall -Wextra -Werror -Wconversion -Wsign-compare -pedantic` | Compile errors and unsafe conversions |
-| 5. BFS equivalence | Explore reachable pairs of configurations under every modeled input | Differences in verdicts, state, context, ordered effects, queues, timers, or errors |
+| 5. BFS equivalence | Explore reachable pairs of configurations under every modeled input | Differences in results, state, context, ordered effects, queues, timers, or errors |
 | 6. Sanitizers | Repeat equivalence checks with ASan and UBSan | Detectable memory and arithmetic errors |
 | 7. Determinism diff | Generate twice and compare artifacts byte for byte | Non-deterministic output |
 
@@ -226,9 +234,9 @@ uv run smal simulate examples/counter/counter.smal increment increment increment
 The CLI prints one JSON object per event. The third increment reaches a counter already at its limit.
 
 ```jsonl
-{"input": "increment", "verdict": "accepted", "state": "Ready", "context": {"count": 1}, "effects": [["display", 1]]}
-{"input": "increment", "verdict": "accepted", "state": "Ready", "context": {"count": 2}, "effects": [["display", 2]]}
-{"input": "increment", "verdict": "refused", "state": "Ready", "context": {"count": 2}, "effects": []}
+{"input": "increment", "result": "accepted", "state": "Ready", "context": {"count": 1}, "effects": [["display", 1]]}
+{"input": "increment", "result": "accepted", "state": "Ready", "context": {"count": 2}, "effects": [["display", 2]]}
+{"input": "increment", "result": "refused", "state": "Ready", "context": {"count": 2}, "effects": []}
 ```
 
 A refusal is a completed step and the run continues. Unknown event names fail before any output with exit status 2. Validation and runtime range errors exit with status 1. A failed step emits no record and earlier successful records remain available. Effects describe host actions without executing them.
@@ -244,7 +252,7 @@ unlocked = dispatch(ir, start, "coin")
 locked = dispatch(ir, unlocked.configuration, "push")
 
 for step in simulate(ir, ["push", "coin", "push"]):
-    print(step.event, step.verdict, step.configuration.state, step.effects)
+    print(step.event, step.result, step.configuration.state, step.effects)
 ```
 
 Each call to `simulate` starts a fresh run. Use `dispatch` to continue from an immutable configuration. An unknown event raises `ValueError`. A failed bounds check raises `RangeError` and leaves the input configuration unchanged.

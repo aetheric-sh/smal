@@ -34,7 +34,7 @@ def run(args: Namespace) -> int:
                 json.dumps(
                     {
                         "input": step.event,
-                        "verdict": step.verdict,
+                        "result": step.result,
                         "state": step.configuration.state,
                         "context": dict(step.configuration.context),
                         "effects": [[effect.name, *effect.args] for effect in step.effects],

@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 from smal import Machine
 from smal.core import exploration
 from smal.core.exploration import Status, check, estimate
-from smal.core.interpreter import RangeError, Verdict, dispatch, initial_configuration, simulate
+from smal.core.interpreter import RangeError, Result, dispatch, initial_configuration, simulate
 from smal.core.semantics import SemanticError, lower
 
 FIXTURES = Path(__file__).parents[1] / "fixtures/exploration"
@@ -40,7 +40,7 @@ def test_counter() -> None:
     [("traffic_light", 12, 5), ("review", 3, 3), ("turnstile", 2, 2), ("counter", 3, 3)],
 )
 def test_examples(name: str, bound: int, actual: int) -> None:
-    """Include final configurations and count all inputs regardless of verdict."""
+    """Include final configurations and count all inputs regardless of result."""
     machine = lower(Machine.from_file(EXAMPLES / name / f"{name}.smal"))
     result = check(machine)
     assert result.status is Status.PASS
@@ -57,7 +57,7 @@ def test_shortest_deadlock() -> None:
     assert result.trace == ("shortcut",)
     (step,) = simulate(machine, result.trace)
     assert all(
-        dispatch(machine, step.configuration, e).verdict is Verdict.REFUSED for e in machine.events
+        dispatch(machine, step.configuration, e).result is Result.REFUSED for e in machine.events
     )
 
 

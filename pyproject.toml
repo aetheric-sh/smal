@@ -9,6 +9,7 @@ description = "State Machine Abstraction Language (SMAL) is a YAML-based externa
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "jinja2>=3.1.6,<4",
     "pydantic>=2.12,<3",
     "ruamel-yaml>=0.18,<0.20",
 ]
@@ -26,6 +27,9 @@ dev = [
 
 [tool.setuptools]
 package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+"smal.codegen.c" = ["templates/*.j2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

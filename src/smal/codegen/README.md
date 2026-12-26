@@ -1,6 +1,6 @@
 # SMAL code generation
 
-This document describes the proposed code generation architecture. The first backend will generate allocation-free C using switch-based dispatch. Table-driven C, C++, and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
+The C backend generates allocation-free C11 using switch-based dispatch. Table-driven C, C++, and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
 
 ## Pipeline
 
@@ -18,16 +18,17 @@ YAML → AST → semantic validation → canonical IR
 
 Code generation starts at the canonical IR. Core [normalizes fallback guards](../../../docs/semantics.md#guard-normalization) into Boolean expressions. Backends receive no pseudostates or special `else` guards. The reference interpreter consumes the same IR independently so that it can check the behavior of compiled output without relying on backend translation logic.
 
-## Proposed package layout
+## Package layout
 
 ```text
 codegen/
 ├── __init__.py
-├── backend.py          # Backend contract and generation options
+├── backend.py          # Backend protocol and generated files
 ├── renderer.py         # Jinja2 setup and deterministic file rendering
 └── c/
     ├── __init__.py
     ├── backend.py      # Lower machine IR into the C model
+    ├── options.py      # C generation options
     ├── identifiers.py  # Map symbols to valid, unique C names
     ├── types.py        # Select storage and arithmetic types
     ├── expressions.py  # Emit typed value and guard expressions
@@ -39,6 +40,76 @@ codegen/
 ```
 
 Add future language packages alongside `c/`. Start with C-specific emitters and extract shared traversal or interfaces when a second backend demonstrates the need.
+
+## In-memory generation contract
+
+`smal.codegen.Backend` is a structural protocol. Each configured backend implements `generate(machine: MachineIR) -> tuple[GeneratedFile, ...]`. A `GeneratedFile` holds a relative `pathlib.Path` and text content. The backend returns unique paths in deterministic order. The caller selects the output directory and handles writes.
+
+`smal.codegen.c.COptions()` leaves the symbol prefix to the machine name mapper. An explicit `COptions(prefix="device")` requests symbols such as `device_dispatch`. The prefix applies to symbols only. C11 and switch dispatch are fixed for M5. The packaged Jinja2 templates render the header first, then the implementation. Missing template attributes raise an error.
+
+Run this from the repository root to write both files under `build/generated` while preserving the hand-written counter reference.
+
+```python
+from pathlib import Path
+
+from smal import Machine
+from smal.codegen.c import CBackend
+from smal.core.semantics import lower
+
+machine = lower(Machine.from_file(Path("examples/counter/counter.smal")))
+output = Path("build/generated")
+output.mkdir(parents=True, exist_ok=True)
+for artifact in CBackend().generate(machine):
+    (output / artifact.path).write_text(artifact.content, encoding="utf-8", newline="\n")
+```
+
+Compile the generated source with `cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o`.
+
+## C identifiers
+
+Call `map_identifiers(ir, options)` from `smal.codegen.c` once per machine. Use the returned read-only tables throughout lowering and rendering. The keys retain the original SMAL spelling. The mapper uses Pydantic's `to_snake` for derived names and preserves the spelling of an explicit function and type prefix.
+
+| Input | Default C name |
+| --- | --- |
+| Machine `TrafficLight` | `traffic_light_t` |
+| State `Red` | `TRAFFIC_LIGHT_STATE_RED` |
+| Event `advance` | `TRAFFIC_LIGHT_EVENT_ADVANCE` |
+| Context enum `mode`, member `idle` | `traffic_light_mode_t`, `TRAFFIC_LIGHT_MODE_IDLE` |
+| Action `walk` | `TRAFFIC_LIGHT_ACTION_WALK` |
+| Context field `switch` | `switch_2` |
+
+Fixed API names take precedence over user declarations. Within each category, sorted SMAL names claim identifiers in order. Collisions and reserved names receive suffixes starting at `_2`. Struct and union fields have independent scopes, including a separate parameter scope for each action. The mapper avoids leading underscores, C11 keywords and names from the reference header's standard includes. Allocation is per machine. Choose distinct prefixes when linking machines whose names normalize alike.
+
+## C type planning
+
+Call `map_types(ir, names)` after `map_identifiers(ir, options)`. Passing the same name map preserves prefix overrides and collision handling for enum types. The resulting `CTypes` contains read-only storage tables keyed by SMAL names and one plan per IR transition in the same order.
+
+- Fixed-width integer declarations retain their requested width. Generic integers use the smallest exact-width type covering their inclusive bounds, unsigned for nonnegative domains. Booleans use `bool`. Enum parameters and constants share the context declaration's nominal C type.
+- Each `ExpressionType` records the result type and inclusive bounds. For integer operations, cast operands to `operand_type` **before** applying the operator. This common type must cover every operand and the mathematical result. Comparisons return `bool`. A non-null `folded` value replaces the operation with a literal, including the signed 64-bit minimum.
+- Arithmetic uses at least 32 bits to avoid narrow integer promotion surprises. Two full-range `uint16_t` values multiply in `uint32_t`. Subtracting one from an unrestricted `uint32_t` uses `int64_t` because zero is possible.
+- Bounds reflect simple comparisons on paths reaching a short-circuit operand or guarded update. Update expressions share the pre-transition context. Action arguments use the post-update bounds after successful assignment checks.
+
+The planner raises `CTypeError` with diagnostic `SMAL3001` if no supported type can cover a required range. Analysis is conservative. Correlations between variables or more complex guards may require a wider type than the exact reachable values would need.
+
+## C expressions
+
+Use `emit_expression(expression, plan, names)` with the matching IR node and its type plan. For transition index `i`, pair `machine.transitions[i].guard` with `types.transitions[i].guard`. The default context is `machine->context`. Supply a staged context such as `context="next"` for action arguments after the simultaneous updates have been checked.
+
+The emitter groups operations explicitly and casts operands before arithmetic and comparisons. It uses C's short-circuit operators and simplifies predicates with proven constant results. `emit_literal(value, c_type, names)` spells typed values using `<stdint.h>`, `<stdbool.h>` and the machine's enum member names. Signed minima use `INTn_MIN` so their positive magnitudes never need to fit the signed type.
+
+## C transition statements
+
+`emit_statements(machine, names, types)` returns one guarded C block per transition, in IR order. The enclosing dispatcher selects a state and event, emits the corresponding blocks, and returns a refusal if every guard is false. A false guard must allow the next matching block to run.
+
+Each block stages the target state and context in a local copy named `next`. Every update reads `machine->context`. Action arguments then read `next.context`, and effects are stored in transition call order in a local step. When a destination bound cannot be proven, the block checks a temporary in the expression's type before casting to storage. A violation returns a fresh error step with `ERROR_RANGE` and zero effects. The only write to the caller's machine is the final `*machine = next`.
+
+The enclosing C model must size the effects array and its count field for the largest action list in a transition. The [counter header](../../../examples/counter/counter.h) illustrates the layout for one effect.
+
+## C target model
+
+`build_model(machine, options)` in `smal.codegen.c` accepts validated `MachineIR` and optional `COptions`. It returns a frozen `CModel` with resolved declarations, initial values and checks for caller-owned context. Each state groups transition blocks by event in IR order. Final states have no handler. Dispatch must distinguish unknown events from declared events with no matching transition.
+
+Templates can omit context storage when `context` is empty and the argument union when `payloads` is empty. `max_effects` counts calls on the longest action list, including repeated calls. Omit the effects array when this count is zero. `effect_count_type` can represent the full count.
 
 ## Backend responsibilities
 
@@ -66,11 +137,11 @@ update:
 The expression emitter translates the guard into a C Boolean expression. The statement emitter implements simultaneous updates by evaluating both right-hand sides against the original context before committing either write.
 
 ```c
-if ((machine->x < 10) && machine->enabled) {
-    const uint8_t next_x = machine->y;
-    const uint8_t next_y = machine->x;
-    machine->x = next_x;
-    machine->y = next_y;
+if (((uint32_t)(machine->context).x < (uint32_t)UINT8_C(10)) && (machine->context).enabled) {
+    example_t next = *machine;
+    next.context.x = (uint8_t)(machine->context).y;
+    next.context.y = (uint8_t)(machine->context).x;
+    *machine = next;
 }
 ```
 

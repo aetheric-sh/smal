@@ -3,7 +3,7 @@
 from argparse import ArgumentParser
 from importlib.metadata import version
 
-from smal.cli.commands import analyze, check, simulate, validate
+from smal.cli.commands import analyze, check, generate, simulate, validate
 
 
 def main() -> None:
@@ -17,6 +17,7 @@ def main() -> None:
     simulate.register(commands)
     analyze.register(commands)
     check.register(commands)
+    generate.register(commands)
 
     args = parser.parse_args()
     if hasattr(args, "handler"):

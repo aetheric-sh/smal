@@ -11,7 +11,7 @@ from smal.cli.commands import simulate as cli
 from smal.core.interpreter import (
     Effect,
     RangeError,
-    Verdict,
+    Result,
     dispatch,
     initial_configuration,
     simulate,
@@ -30,11 +30,11 @@ def test_completion(event: str, state: str, effects: tuple[Effect, ...]) -> None
     machine = lower(Machine.from_file(EXAMPLES / "review/review.smal"))
     first, *rest = simulate(machine, iter([event, *machine.events]))
     assert first.configuration.state == state
-    assert first.verdict is Verdict.ACCEPTED
+    assert first.result is Result.ACCEPTED
     assert first.effects == effects
     for step in rest:
         assert step.configuration == first.configuration
-        assert step.verdict is Verdict.REFUSED
+        assert step.result is Result.REFUSED
         assert not step.effects
     with pytest.raises(ValueError, match="Unknown event"):
         dispatch(machine, first.configuration, "unknown")
@@ -86,7 +86,7 @@ states:
     assert dict(swapped.configuration.context) == {"x": 7, "y": 2, "enabled": True}
     assert swapped.effects == (Effect("report", (7, 2, True)), Effect("report", (2, 7, True)))
     assert refused.configuration == swapped.configuration
-    assert refused.verdict is Verdict.REFUSED
+    assert refused.result is Result.REFUSED
 
 
 def test_mathematical_intermediates() -> None:
@@ -107,7 +107,7 @@ states:
 """)
     )
     (step,) = simulate(machine, ["step"])
-    assert step.verdict is Verdict.ACCEPTED
+    assert step.result is Result.ACCEPTED
     assert dict(step.configuration.context)["x"] == 255
 
 
@@ -170,4 +170,4 @@ states:
 guards:
 """
     machine = lower(Machine.from_yaml(source + "\n".join(guards)))
-    assert dispatch(machine, initial_configuration(machine), "tick").verdict is Verdict.ACCEPTED
+    assert dispatch(machine, initial_configuration(machine), "tick").result is Result.ACCEPTED
