@@ -211,7 +211,7 @@ def _targets(progress: VerificationProgress, blocked: str, rollback: bool) -> li
 def build_report(
     path: Path,
     *,
-    dispatch: DispatchStrategy | str = DispatchStrategy.SWITCH,
+    dispatch: DispatchStrategy | str = DispatchStrategy.TABLE,
     search_limit: int = DEFAULT_SEARCH_LIMIT,
     max_configurations: int = DEFAULT_CONFIGURATIONS,
     max_dispatches: int = DEFAULT_DISPATCHES,

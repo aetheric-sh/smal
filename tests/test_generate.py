@@ -89,7 +89,11 @@ def test_table_generation(tmp_path):
     assert _generate(tmp_path, "--prefix", "device").returncode == 0
     header = tmp_path / "counter.h"
     original = header.read_bytes()
-    options = ("--prefix", "device", "--dispatch", "table")
+    source = tmp_path / "counter.c"
+    assert ".event = DEVICE_EVENT_RESET," in source.read_text()
+    assert b"typedef struct device_display_args_t {" in original
+    assert source.read_text().count("static bool device_effects_display(") == 1
+    options = ("--prefix", "device", "--dispatch", "matrix")
     assert _generate(tmp_path, *options).returncode == 2
     assert _generate(tmp_path, *options, "--force").returncode == 0
     assert header.read_bytes() == original

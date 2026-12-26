@@ -69,15 +69,26 @@ def test_dispatch_options():
         Machine.from_file(Path(__file__).parents[2] / "examples/traffic_light/traffic_light.smal")
     )
     default = CBackend().generate(machine)
-    assert COptions().dispatch is DispatchStrategy.SWITCH
-    assert default == CBackend(COptions(dispatch="switch")).generate(machine)
+    assert COptions().dispatch is DispatchStrategy.TABLE
+    switch = CBackend(COptions(dispatch="switch")).generate(machine)
     table = CBackend(COptions(dispatch="table")).generate(machine)
-    assert default[0] == table[0]
-    assert "switch (machine->state)" in default[1].content
-    source = table[1].content
+    matrix = CBackend(COptions(dispatch="matrix")).generate(machine)
+    assert default == table
+    assert switch[0] == matrix[0] == table[0]
+    assert "switch (machine->state)" in switch[1].content
+    records = table[1].content
+    assert "static const traffic_light_transition_t traffic_light_transitions[]" in records
+    assert (
+        records.count(
+            ".source = TRAFFIC_LIGHT_STATE_RED,\n        .event = TRAFFIC_LIGHT_EVENT_ADVANCE,"
+        )
+        == 2
+    )
+    assert "switch (" not in records and "handlers[" not in records
+    source = matrix[1].content
     assert "switch (" not in source
     assert "handlers[machine->state][event]" in source
     assert source.count("[TRAFFIC_LIGHT_STATE_RED][TRAFFIC_LIGHT_EVENT_ADVANCE]") == 1
-    assert "(*const handlers[3][2])" in source
+    assert "static const traffic_light_handler_fn handlers[3][2]" in source
     with pytest.raises(ValueError, match="DispatchStrategy"):
         COptions(dispatch="invalid")

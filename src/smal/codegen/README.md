@@ -1,6 +1,6 @@
 # SMAL code generation
 
-The C backend generates allocation-free C11 using switch or table dispatch. C++ and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
+The C backend generates allocation-free C11 using table, matrix or switch dispatch. C++ and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
 
 ## Pipeline
 
@@ -36,8 +36,10 @@ codegen/
     ├── model.py        # Define the data passed to C templates
     └── templates/
         ├── machine.h.j2
-        ├── machine.c.j2   # Shared API implementation and default switch dispatch
-        ├── table.c.j2     # Table handlers and lookup
+        ├── machine.c.j2   # Shared API implementation and switch dispatch
+        ├── bounds.c.j2    # Shared event and state checks
+        ├── table.c.j2     # Transition records and dispatcher (default)
+        ├── matrix.c.j2    # State/event function pointer matrix
         └── verify.c.j2    # Standalone verification probe
 ```
 
@@ -47,7 +49,7 @@ Add future language packages alongside `c/`. Start with C-specific emitters and 
 
 `smal.codegen.Backend` is a structural protocol. Each configured backend implements `generate(machine: MachineIR) -> tuple[GeneratedFile, ...]`. A `GeneratedFile` holds a relative `pathlib.Path` and text content. The backend returns unique paths in deterministic order. The caller selects the output directory and handles writes.
 
-`smal.codegen.c.COptions()` leaves the symbol prefix to the machine name mapper. An explicit `COptions(prefix="device")` requests symbols such as `device_dispatch`. The prefix applies to symbols only. Choose `dispatch="switch"` (default) or `dispatch="table"` independently of the prefix. The packaged Jinja2 templates render the header first, then the implementation. Missing template attributes raise an error.
+`smal.codegen.c.COptions()` leaves the symbol prefix to the machine name mapper. An explicit `COptions(prefix="device")` requests symbols such as `device_dispatch`. The prefix applies to symbols only. Choose `dispatch="table"` (default), `dispatch="matrix"` or `dispatch="switch"` independently of the prefix. The packaged Jinja2 templates render the header first, then the implementation. Missing template attributes raise an error.
 
 Run this from the repository root to write both files under `build/generated` while preserving the hand-written counter reference.
 
@@ -78,11 +80,36 @@ header, source = backend.generate(machine)
 result = verify(machine, backend=backend)
 ```
 
-The switch implementation selects a state handler and then switches on the event. The table implementation stores a constant matrix of function pointers indexed by the contiguous, zero-based state and event enums. C11 designated initializers populate one slot per declared state/event pair. The remaining slots are null and dispatch returns a refusal. The event and state indices are checked before lookup, including for invalid enum values.
+**Table** is the default. The generated `static const` array contains one row per IR transition. A machine with two guarded alternatives for the same state and event has two rows. The dispatcher checks the input and snapshot, then scans the array in canonical IR order. A null guard is unconditional. The first matching row selects a target, an optional update and an ordered chain of effect callbacks. The table consumes one record per transition and the worst case examines every row.
 
-A populated cell calls a single handler for that state/event pair. It runs the same guarded blocks as switch dispatch, preserving guard order, fallback behavior, simultaneous updates, rollback and ordered effects. If no guard matches, it returns a refusal. The matrix is shared by all instances and requires one function pointer per state/event combination. Its size is independent of context bounds. Both implementations use the same header, initialization and context checks.
+Each row uses a named transition type with separate function pointer types for guards, updates and effects. For example, this `turnstile_transition_t` row stages `unlock` followed by `beep` when the locked turnstile receives a coin.
 
-Run `smal verify FILE --dispatch table` and `smal verify FILE --dispatch switch` to check both implementations independently. The report command accepts the same option and records it in the reproduction command and the JSON `dispatch` field.
+```c
+{
+    .source = TURNSTILE_STATE_LOCKED,
+    .event = TURNSTILE_EVENT_COIN,
+    .guard = NULL,
+    .target = TURNSTILE_STATE_UNLOCKED,
+    .update = NULL,
+    .effects = {
+        turnstile_effects_unlock,
+        turnstile_effects_beep,
+    },
+    .effect_count = 2u,
+},
+```
+
+Each row reserves enough callback slots for the machine's longest action list. Shorter lists leave unused slots, so a single long chain can increase the size of the entire table. Rows without actions default to zero effects. If the machine has no action calls, the generator omits the effect fields and loop.
+
+Updates read the original snapshot and write a staged copy. Each callback receives that copy as a const pointer and fills one slot in the step's effects array. Identical callback bodies can be shared across rows and repeated calls retain their positions. Different argument expressions can produce distinct callbacks for the same action.
+
+Only a successful step commits the new snapshot. A failed range check discards the staged updates and all earlier effects. The host performs external actions after dispatch succeeds.
+
+**Matrix** is the former `table` implementation. It indexes a read-only function pointer matrix using validated state and event enums. A populated cell calls one handler for the pair, including all of its guarded alternatives. The matrix consumes one pointer per state/event combination. Empty slots refuse the input.
+
+**Switch** is the previous default. It selects a state handler, then switches on the event. The compiler chooses how to implement the branches.
+
+All three strategies share the header, initialization, context validation and typed assignment logic. Unmatched guards and declared inputs in final states produce refusals. Run `smal verify FILE --dispatch STRATEGY` for each implementation. The report command records the selection in the reproduction command and JSON `dispatch` field.
 
 ## C identifiers
 
@@ -139,7 +166,7 @@ Use [resolved constants and bounds](../../../docs/semantics.md#compile-time-eval
 1. **Map identifiers and types.** Assign stable names, handle reserved words and collisions, and select types for both stored values and intermediate results.
 2. **Emit expressions.** Recursively translate literals, variable references, and unary and binary operations. Preserve grouping, short-circuit behavior, signedness, and the DSL's arithmetic rules.
 3. **Emit statements.** Derive typed effect records from declared action signatures and preserve parameter order. Stage effects until all range checks succeed. Implement context updates, state changes, event raises, and action calls in the order specified by the IR. Keep queue operations and host effects out of guard evaluation.
-4. **Build the dispatch structure.** Switch and table strategies share the C mappers and emitters. Each strategy supplies its own dispatch layout and any required helper declarations.
+4. **Build the dispatch structure.** Table, matrix and switch strategies share the C mappers and emitters. Each strategy supplies its own dispatch layout and any required helper declarations.
 5. **Render files.** Jinja2 templates organize declarations, boilerplate, and formatting. Built-in and custom templates consume the same target model. Resolve operators, type conversions, and update ordering before rendering.
 
 ## Worked example
@@ -164,7 +191,7 @@ if (((uint32_t)(machine->context).x < (uint32_t)UINT8_C(10)) && (machine->contex
 }
 ```
 
-With `enabled` true and `(x, y) = (2, 7)`, the result must be `(7, 2)`. Assigning directly to `x` before reading it for the second update would produce `(7, 7)`. Both C dispatch strategies should pass this regression test.
+With `enabled` true and `(x, y) = (2, 7)`, the result must be `(7, 2)`. Assigning directly to `x` before reading it for the second update would produce `(7, 7)`. All three C dispatch strategies should pass this regression test.
 
 ## Verification
 

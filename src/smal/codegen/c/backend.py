@@ -21,7 +21,11 @@ class CBackend:
         model = build_model(machine, self.options)
         env = template_environment("smal.codegen.c")
         names = model.names
-        source = "table.c.j2" if self.options.dispatch == DispatchStrategy.TABLE else "machine.c.j2"
+        source = {
+            DispatchStrategy.TABLE: "table.c.j2",
+            DispatchStrategy.MATRIX: "matrix.c.j2",
+            DispatchStrategy.SWITCH: "machine.c.j2",
+        }[self.options.dispatch]
         return tuple(
             GeneratedFile(
                 Path(f"{names.file_stem}.{suffix}"),

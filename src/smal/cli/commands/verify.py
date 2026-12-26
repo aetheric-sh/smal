@@ -15,7 +15,7 @@ def run(
     max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
     max_dispatches: Dispatches = DEFAULT_DISPATCHES,
     timeout: Timeout = None,
-    dispatch: Dispatch = DispatchStrategy.SWITCH,
+    dispatch: Dispatch = DispatchStrategy.TABLE,
 ) -> None:
     """Compare generated C11 and sanitized C with the reference interpreter."""
     machine = load_machine(path)

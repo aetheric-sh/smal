@@ -61,7 +61,7 @@ def test_limits():
     assert "Replay: smal simulate tests/fixtures/exploration/deadlock.smal shortcut" in run.stdout
 
 
-def _fault(*changes):
+def _fault(*changes, strategy="switch"):
     class Fault(CBackend):
         def generate(self, machine):
             header, source = super().generate(machine)
@@ -71,7 +71,7 @@ def _fault(*changes):
                 text = text.replace(old, new, 1)
             return header, replace(source, content=text)
 
-    return Fault()
+    return Fault(COptions(dispatch=strategy))
 
 
 @COMPILER
@@ -344,3 +344,51 @@ def test_build_deadline(monkeypatch):
     ticks = iter([0, 2])
     monkeypatch.setattr(runner, "monotonic", lambda: next(ticks))
     assert verify(_example("counter"), timeout=1).status is Status.INCONCLUSIVE
+
+
+@COMPILER
+def test_table_target_defect():
+    """Detect a wrong destination in one explicit record."""
+    backend = _fault(
+        (
+            ".target = REVIEW_STATE_APPROVED",
+            ".target = REVIEW_STATE_REJECTED",
+        ),
+        strategy="table",
+    )
+    result = verify(_example("review"), backend=backend)
+    assert result.status is Status.FAIL
+    assert result.trace == ("approve",)
+
+
+@COMPILER
+def test_table_late_failure():
+    """Discard staged context and prior effects when a later argument exceeds its range."""
+    machine = lower(
+        Machine.from_yaml("""
+machine: Payment
+initial: Open
+final: [Closed]
+events: [pay]
+context:
+  x: {type: uint8, max: 2, initial: 0}
+actions:
+  beep: {}
+  record:
+    params: [{name: amount, type: uint8, max: 1}]
+states:
+  Open:
+    transitions:
+      - on: pay
+        target: Closed
+        update: {x: 2 - x}
+        actions: [{call: beep}, {call: record, args: [x]}]
+  Closed: {transitions: []}
+"""),
+        search_limit=1,
+    )
+    result = verify(machine)
+    assert result.status is Status.FAIL
+    assert result.trace == ("pay",)
+    assert result.reference.range_error
+    assert result.reason == result.reference.reason

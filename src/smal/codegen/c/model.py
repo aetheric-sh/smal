@@ -1,12 +1,12 @@
-"""Immutable declarations and switch cases for rendering one C11 machine."""
+"""Immutable declarations and dispatch layouts for rendering one C11 machine."""
 
 from collections import defaultdict
 from dataclasses import dataclass
 
 from smal.codegen.c.expressions import emit_literal
 from smal.codegen.c.identifiers import CIdentifiers, map_identifiers
-from smal.codegen.c.options import COptions
-from smal.codegen.c.statements import emit_statements
+from smal.codegen.c.options import COptions, DispatchStrategy
+from smal.codegen.c.statements import CTable, emit_statements, emit_table
 from smal.codegen.c.types import integer_type, map_types
 from smal.core.ir import Domain, MachineIR
 from smal.core.semantics.resolution import representation
@@ -44,6 +44,7 @@ class CAction:
 
     tag: str
     field: str
+    payload_type: str | None
     parameters: tuple[CField, ...]
 
 
@@ -76,6 +77,7 @@ class CModel:
     context_checks: tuple[str, ...]
     initial_state: str
     states: tuple[CState, ...]
+    table: CTable | None
     actions: tuple[CAction, ...]
     max_effects: int
     effect_count_type: str
@@ -122,6 +124,7 @@ def _states(machine: MachineIR, names: CIdentifiers, blocks: tuple[str, ...]) ->
 
 def build_model(machine: MachineIR, options: COptions | None = None) -> CModel:
     """Lower validated IR into a deterministic C model without rendering or file I/O."""
+    options = options or COptions()
     names = map_identifiers(machine, options)
     types = map_types(machine, names)
     blocks = emit_statements(machine, names, types)
@@ -166,6 +169,7 @@ def build_model(machine: MachineIR, options: COptions | None = None) -> CModel:
         CAction(
             names.actions[action.name],
             names.action_fields[action.name],
+            names.payload_types.get(action.name),
             tuple(
                 CField(
                     names.parameters[action.name][param.name],
@@ -187,6 +191,9 @@ def build_model(machine: MachineIR, options: COptions | None = None) -> CModel:
         context_checks=tuple(checks),
         initial_state=names.states[machine.initial],
         states=_states(machine, names, blocks),
+        table=emit_table(machine, names, types)
+        if options.dispatch == DispatchStrategy.TABLE
+        else None,
         actions=actions,
         max_effects=capacity,
         effect_count_type=integer_type((0, capacity), largest.span),

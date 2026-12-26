@@ -82,22 +82,34 @@ Only DSL **updates** modify machine context. **Raises** enqueue internal events.
 
 ## Codegen
 
-Generate an allocation-free C11 machine with caller-owned storage. Dispatch defaults to `switch`.
+Generate an allocation-free C11 machine with caller-owned storage. Dispatch defaults to `table`, with one read-only record per transition.
 
 ```sh
 uv run smal generate examples/counter/counter.smal --output build/generated
 cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o
 ```
 
-Select `--dispatch table` to generate a read-only state-by-event table of function pointers. Both strategies produce the same public header. Use separate output directories to keep both implementations.
+The `generate`, `verify` and `report` commands accept the same dispatch options. All three strategies use the same public C header.
+
+| Strategy | Representation | Lookup |
+| --- | --- | --- |
+| `table` (default) | One record per transition with source, event, guard, target, update and effects | Scan records in order until a guard matches |
+| `matrix` | One function pointer slot per state/event pair, including empty slots | Index by state and event, then evaluate that pair's guards |
+| `switch` | Generated state and event switches | Select a handler and evaluate its guarded blocks |
+
+**Migration.** The previous `--dispatch table` implementation is now `--dispatch matrix`. Use `--dispatch switch` to retain the previous default. Existing output directories may require regeneration with `--force`. Use separate directories to compare implementations.
 
 ```sh
-uv run smal generate examples/counter/counter.smal --dispatch table -o build/table
-uv run smal verify examples/counter/counter.smal --dispatch table
-uv run smal report examples/counter/counter.smal --dispatch table --format json -o build/table/report.json
+uv run smal generate examples/counter/counter.smal -o build/table
+uv run smal generate examples/counter/counter.smal --dispatch matrix -o build/matrix
+uv run smal generate examples/counter/counter.smal --dispatch switch -o build/switch
+uv run smal verify examples/counter/counter.smal
+uv run smal report examples/counter/counter.smal --dispatch matrix --format json -o build/matrix/report.json
 ```
 
-The table uses one pointer slot per state and declared event combination. Empty slots refuse the input, including events in final states. For machines with many unused combinations, compare the compiled size with the switch implementation. Each verification run tests the selected strategy.
+With table dispatch, a transition's `actions` list becomes a [read-only array of effect callbacks embedded in its table row](src/smal/codegen/README.md#dispatch-strategies). Each callback stages one effect in the declared order. The host receives the full list only after all updates and arguments pass their range checks.
+
+Each verification run checks the selected strategy against the interpreter.
 
 The command validates the machine, creates the output directory and prints the paths to `counter.h` and `counter.c`. The machine name determines the filenames. Pass `--prefix device` to use C symbols such as `device_init` and `device_dispatch` while keeping the filenames.
 

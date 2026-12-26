@@ -8,8 +8,9 @@ from enum import StrEnum
 class DispatchStrategy(StrEnum):
     """Select the C representation of state and event dispatch."""
 
-    SWITCH = "switch"
     TABLE = "table"
+    MATRIX = "matrix"
+    SWITCH = "switch"
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +18,7 @@ class COptions:
     """Configure the symbol prefix and dispatch implementation."""
 
     prefix: str | None = None
-    dispatch: DispatchStrategy | str = DispatchStrategy.SWITCH
+    dispatch: DispatchStrategy | str = DispatchStrategy.TABLE
 
     def __post_init__(self) -> None:
         """Require a portable prefix outside C's reserved leading-underscore namespace."""

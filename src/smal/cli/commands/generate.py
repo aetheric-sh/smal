@@ -49,7 +49,7 @@ def run(
         str | None, typer.Option(metavar="NAME", help="Override the C symbol prefix only")
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace differing output files")] = False,
-    dispatch: Dispatch = DispatchStrategy.SWITCH,
+    dispatch: Dispatch = DispatchStrategy.TABLE,
 ) -> None:
     """Generate a C11 header and source file."""
     try:

@@ -19,14 +19,14 @@ typedef enum {
 {% endfor %}
 {% if model.context %}
 
-typedef struct {
+typedef struct {{ types.context }} {
 {% for field in model.context %}
     {{ field.type }} {{ field.name }};
 {% endfor %}
 } {{ types.context }};
 {% endif %}
 
-typedef struct {
+typedef struct {{ names.machine_type }} {
     {{ types.state }} state;
 {% if model.context %}
     {{ types.context }} context;
@@ -34,23 +34,27 @@ typedef struct {
 } {{ names.machine_type }};
 {% if model.max_effects %}
 
-typedef struct {
+{% for action in model.payloads %}
+typedef struct {{ action.payload_type }} {
+{% for param in action.parameters %}
+    {{ param.type }} {{ param.name }};
+{% endfor %}
+} {{ action.payload_type }};
+
+{% endfor %}
+typedef struct {{ types.effect }} {
     {{ types.action }} action;
 {% if model.payloads %}
     union {
 {% for action in model.payloads %}
-        struct {
-{% for param in action.parameters %}
-            {{ param.type }} {{ param.name }};
-{% endfor %}
-        } {{ action.field }};
+        {{ action.payload_type }} {{ action.field }};
 {% endfor %}
     } args;
 {% endif %}
 } {{ types.effect }};
 {% endif %}
 
-typedef struct {
+typedef struct {{ types.step }} {
     {{ types.result }} result;
     {{ types.error }} error;
     {{ model.effect_count_type }} effect_count;

@@ -116,3 +116,167 @@ int main(void) {
 """,
         tmp_path / source,
     )
+
+
+def test_table_callbacks(tmp_path, compile_and_run):
+    """Keep callbacks distinct across normalized events, and share identical effects."""
+    machine = lower(
+        Machine.from_yaml("""
+machine: Cases
+initial: Ready
+events: [doIt, do_it]
+context:
+  x: {type: uint8, max: 1, initial: 0}
+  y: {type: uint8, max: 1, initial: 1}
+actions:
+  show:
+    params: [{name: n, type: uint8}]
+states:
+  Ready:
+    transitions:
+      - on: doIt
+        guard: x == 0
+        update: {x: y, y: x}
+        actions: [{call: show, args: [y]}]
+      - on: do_it
+        guard: x == 1
+        update: {x: 0, y: 1}
+        actions: [{call: show, args: [y]}]
+""")
+    )
+    options = COptions()
+    model = build_model(machine, options)
+    first, second = model.table.rows
+    assert first.guard != second.guard and first.update != second.update
+    assert first.effects == second.effects
+    assert len(model.table.effects) == 1
+    _, source = _render(tmp_path, machine, options)
+    compile_and_run(
+        f"""
+#include "cases.h"
+#include <assert.h>
+int main(void) {{
+    cases_t m;
+    assert(cases_init(&m));
+    assert(cases_dispatch(&m, {second.event}).result == CASES_REFUSED);
+    cases_step_t step = cases_dispatch(&m, {first.event});
+    assert(step.result == CASES_ACCEPTED && m.context.x == 1 && m.context.y == 0);
+    assert(step.effects[0].args.show.n == 0);
+    step = cases_dispatch(&m, {second.event});
+    assert(step.result == CASES_ACCEPTED && m.context.x == 0 && m.context.y == 1);
+    assert(step.effects[0].args.show.n == 1);
+}}
+""",
+        tmp_path / source,
+    )
+
+
+def test_table_effect_chains(tmp_path, compile_and_run):
+    """Reuse callbacks across slots without merging duplicate calls or different arguments."""
+    machine = lower(
+        Machine.from_yaml("""
+machine: Chains
+initial: Ready
+events: [go, again, reverse, idle]
+context:
+  count: {type: uint8, initial: 0}
+actions:
+  show:
+    params: [{name: value, type: uint8}]
+  beep: {}
+states:
+  Ready:
+    transitions:
+      - on: go
+        update: {count: 7}
+        actions:
+          - {call: show, args: [count]}
+          - {call: beep}
+          - {call: show, args: [1]}
+          - {call: show, args: [count]}
+      - on: again
+        actions:
+          - {call: show, args: [count]}
+          - {call: beep}
+          - {call: show, args: [1]}
+          - {call: show, args: [count]}
+      - on: reverse
+        actions: [{call: beep}, {call: show, args: [count]}]
+      - on: idle
+""")
+    )
+    options = COptions()
+    table = build_model(machine, options).table
+    rows = {row.event: row for row in table.rows}
+    assert len(table.effects) == 3
+    go = rows["CHAINS_EVENT_GO"]
+    assert go.effects == rows["CHAINS_EVENT_AGAIN"].effects
+    assert len(go.effects) == 4
+    current, beep, literal, repeated = go.effects
+    assert current == repeated and current != literal
+    assert rows["CHAINS_EVENT_REVERSE"].effects == (beep, current)
+    assert rows["CHAINS_EVENT_IDLE"].effects == ()
+    _, source = _render(tmp_path, machine, options)
+    code = (tmp_path / source).read_text()
+    assert "chains_effect_fn effects[CHAINS_MAX_EFFECTS];" in code
+    assert code.count(".effects = {") == 3 and "_chain_" not in code
+    compile_and_run(
+        """
+#include "chains.h"
+#include <assert.h>
+int main(void) {
+    chains_t machine;
+    assert(chains_init(&machine));
+    chains_step_t step = chains_dispatch(&machine, CHAINS_EVENT_GO);
+    assert(step.result == CHAINS_ACCEPTED && step.effect_count == 4);
+    assert(step.effects[0].args.show.value == 7);
+    assert(step.effects[1].action == CHAINS_ACTION_BEEP);
+    assert(step.effects[2].args.show.value == 1);
+    assert(step.effects[3].args.show.value == 7);
+    step = chains_dispatch(&machine, CHAINS_EVENT_REVERSE);
+    assert(step.effect_count == 2 && step.effects[0].action == CHAINS_ACTION_BEEP);
+    assert(step.effects[1].args.show.value == 7);
+    step = chains_dispatch(&machine, CHAINS_EVENT_IDLE);
+    assert(step.result == CHAINS_ACCEPTED && step.effect_count == 0);
+}
+""",
+        tmp_path / source,
+    )
+
+
+def test_callback_type_collisions(tmp_path, compile_and_run):
+    """Enum types and callback implementations can compete with generated typedefs."""
+    machine = lower(
+        Machine.from_yaml("""
+machine: Alias
+initial: Ready
+events: [fn]
+context:
+  transition: {type: enum, values: [idle, busy], initial: idle}
+  show_args: {type: enum, values: [quiet, loud], initial: quiet}
+actions:
+  show:
+    params: [{name: n, type: uint8}]
+states:
+  Ready:
+    transitions:
+      - on: fn
+        guard: transition == idle
+        update: {transition: busy}
+        actions: [{call: show, args: [1]}]
+""")
+    )
+    _, source = _render(tmp_path, machine, COptions())
+    compile_and_run(
+        """
+#include "alias.h"
+#include <assert.h>
+int main(void) {
+    alias_t machine;
+    assert(alias_init(&machine));
+    alias_step_t step = alias_dispatch(&machine, ALIAS_EVENT_FN);
+    assert(step.effect_count == 1 && step.effects[0].args.show.n == 1);
+}
+""",
+        tmp_path / source,
+    )

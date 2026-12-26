@@ -88,7 +88,7 @@ def run(
     max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
     max_dispatches: Dispatches = DEFAULT_DISPATCHES,
     timeout: Timeout = None,
-    dispatch: Dispatch = DispatchStrategy.SWITCH,
+    dispatch: Dispatch = DispatchStrategy.TABLE,
 ) -> None:
     """Report validation, exploration and generated C verification results."""
     terminal = format_ == ReportFormat.TEXT and output is None

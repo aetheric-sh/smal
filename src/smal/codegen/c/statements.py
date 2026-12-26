@@ -1,24 +1,32 @@
 """Emit guarded C11 transition blocks with one commit point."""
 
+from dataclasses import dataclass
 from textwrap import indent
 
 from smal.codegen.c.expressions import emit_expression, emit_literal
-from smal.codegen.c.identifiers import CIdentifiers
+from smal.codegen.c.identifiers import CallbackNames, CIdentifiers
 from smal.codegen.c.types import CTypes, ExpressionType, TransitionTypes
-from smal.core.ir import Binding, Expression, MachineIR, Transition
+from smal.core.ir import Binding, Call, Expression, MachineIR, Transition
 
 
 class _Emitter:
-    def __init__(self, machine: MachineIR, names: CIdentifiers, types: CTypes) -> None:
+    def __init__(
+        self, machine: MachineIR, names: CIdentifiers, types: CTypes, *, callbacks: bool = False
+    ) -> None:
         """Reuse the declaration lookups across every transition."""
         self.names = names
         self.types = types
         self.variables = {binding.name: binding for binding in machine.context}
         self.actions = {action.name: action for action in machine.actions}
         self.step_type = names.types["step"]
+        self.next = "next->context" if callbacks else "next.context"
         self.range_error = (
-            f"return ({self.step_type}){{ .result = {names.symbols['ERROR']}, "
-            f".error = {names.symbols['ERROR_RANGE']} }};"
+            "return false;"
+            if callbacks
+            else (
+                f"return ({self.step_type}){{ .result = {names.symbols['ERROR']}, "
+                f".error = {names.symbols['ERROR_RANGE']} }};"
+            )
         )
 
     def assignment(
@@ -59,17 +67,13 @@ class _Emitter:
             "}",
         ]
 
-    def transition(self, transition: Transition, plan: TransitionTypes) -> str:
+    def updates(self, transition: Transition, plan: TransitionTypes) -> list[str]:
         names = self.names
-        guard = emit_expression(transition.guard, plan.guard, names)
-        lines = [
-            f"{names.machine_type} next = *machine;",
-            f"next.state = {names.states[transition.target]};",
-        ]
+        lines = []
         for name, expression in transition.updates:
             lines.extend(
                 self.assignment(
-                    f"next.context.{names.context_fields[name]}",
+                    f"{self.next}.{names.context_fields[name]}",
                     self.types.context[name],
                     self.variables[name],
                     expression,
@@ -78,26 +82,50 @@ class _Emitter:
                 )
             )
 
-        lines.append(f"{self.step_type} step = {{ .result = {names.symbols['ACCEPTED']} }};")
-        for i, call in enumerate(transition.actions):
-            effect = f"step.effects[{i}]"
-            lines.append(f"{effect}.action = {names.actions[call.name]};")
-            args = f"{effect}.args.{names.action_fields[call.name]}"
-            params = self.actions[call.name].params
-            for param, expr, arg_plan in zip(params, call.args, plan.arguments[i], strict=True):
-                lines.extend(
-                    self.assignment(
-                        f"{args}.{names.parameters[call.name][param.name]}",
-                        self.types.parameters[call.name][param.name],
-                        param,
-                        expr,
-                        arg_plan,
-                        "next.context",
-                    )
+        return lines
+
+    def effect(
+        self, call: Call, arguments: tuple[ExpressionType, ...], destination: str
+    ) -> list[str]:
+        """Stage one action and its checked arguments in the supplied effect slot."""
+        names = self.names
+        lines = [f"{destination}action = {names.actions[call.name]};"]
+        args = f"{destination}args.{names.action_fields[call.name]}"
+        params = self.actions[call.name].params
+        for param, expr, plan in zip(params, call.args, arguments, strict=True):
+            lines.extend(
+                self.assignment(
+                    f"{args}.{names.parameters[call.name][param.name]}",
+                    self.types.parameters[call.name][param.name],
+                    param,
+                    expr,
+                    plan,
+                    self.next,
                 )
+            )
+        return lines
+
+    def effects(self, transition: Transition, plan: TransitionTypes) -> list[str]:
+        """Inline action calls for switch and matrix dispatch."""
+        lines = []
+        for i, call in enumerate(transition.actions):
+            lines.extend(self.effect(call, plan.arguments[i], f"step.effects[{i}]."))
         if transition.actions:
             lines.append(f"step.effect_count = {len(transition.actions)}u;")
-        lines.extend(["*machine = next;", "return step;"])
+        return lines
+
+    def transition(self, transition: Transition, plan: TransitionTypes) -> str:
+        names = self.names
+        guard = emit_expression(transition.guard, plan.guard, names)
+        lines = [
+            f"{names.machine_type} next = *machine;",
+            f"next.state = {names.states[transition.target]};",
+            *self.updates(transition, plan),
+            f"{self.step_type} step = {{ .result = {names.symbols['ACCEPTED']} }};",
+            *self.effects(transition, plan),
+            "*machine = next;",
+            "return step;",
+        ]
         return f"if ({guard}) {{\n" + indent("\n".join(lines), "    ") + "\n}"
 
 
@@ -111,4 +139,68 @@ def emit_statements(machine: MachineIR, names: CIdentifiers, types: CTypes) -> t
     return tuple(
         emitter.transition(transition, plan)
         for transition, plan in zip(machine.transitions, types.transitions, strict=True)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CRow:
+    """One transition with optional callbacks represented by C null pointers."""
+
+    source: str
+    event: str
+    guard: str
+    target: str
+    update: str
+    effects: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CTable:
+    """Ordered rows, shared callback bodies and ordered arrays of callback names."""
+
+    rows: tuple[CRow, ...]
+    guards: tuple[tuple[str, str], ...]
+    updates: tuple[tuple[str, str], ...]
+    effects: tuple[tuple[str, str], ...]
+
+
+def emit_table(machine: MachineIR, names: CIdentifiers, types: CTypes) -> CTable:
+    """Intern callbacks by emitted body so only identical typed operations are shared."""
+    emitter = _Emitter(machine, names, types, callbacks=True)
+    callbacks = CallbackNames(names)
+    guards: dict[str, str] = {}
+    updates: dict[str, str] = {}
+    effects: dict[str, str] = {}
+    rows = []
+
+    def callback(pool: dict[str, str], role: str, hint: str, body: str) -> str:
+        if not body:
+            return "NULL"
+        if body not in pool:
+            pool[body] = callbacks.claim(role, hint)
+        return pool[body]
+
+    for t, plan in zip(machine.transitions, types.transitions, strict=True):
+        guard = emit_expression(t.guard, plan.guard, names)
+        chain = tuple(
+            callback(
+                effects, "effects", call.name, "\n".join(emitter.effect(call, args, "effect->"))
+            )
+            for call, args in zip(t.actions, plan.arguments, strict=True)
+        )
+        rows.append(
+            CRow(
+                names.states[t.source],
+                names.events[t.event],
+                callback(guards, "guard", t.event, guard if guard != "true" else ""),
+                names.states[t.target],
+                callback(updates, "update", t.event, "\n".join(emitter.updates(t, plan))),
+                chain,
+            )
+        )
+    return CTable(
+        tuple(rows),
+        tuple((name, body) for body, name in guards.items()),
+        tuple((name, body) for body, name in updates.items()),
+        tuple((name, body) for body, name in effects.items()),
     )

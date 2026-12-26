@@ -81,6 +81,9 @@ class CIdentifiers:
     prefix: str
     header_guard: str
     machine_type: str
+    transition_type: str
+    callback_types: Names
+    payload_types: Names
     types: Names
     functions: Names
     symbols: Names
@@ -94,6 +97,22 @@ class CIdentifiers:
     context_fields: Names
     action_fields: Names
     parameters: Mapping[str, Names]
+
+
+class CallbackNames:
+    """Allocate readable table callbacks without shadowing public enum typedefs."""
+
+    def __init__(self, names: CIdentifiers) -> None:
+        """Reserve the machine's user-defined type names."""
+        self.prefix = names.prefix
+        self.scope = _Scope()
+        self.scope.used.update(names.enum_types.values())
+        self.scope.used.update(names.payload_types.values())
+        self.scope.used.update(names.callback_types.values())
+
+    def claim(self, role: str, hint: str) -> str:
+        """Distinguish repeated event names and normalized spelling collisions."""
+        return self.scope.claim(f"{self.prefix}_{role}_{_stem(hint)}")
 
 
 def map_identifiers(machine: MachineIR, options: COptions | None = None) -> CIdentifiers:
@@ -124,6 +143,20 @@ def map_identifiers(machine: MachineIR, options: COptions | None = None) -> CIde
         prefix=prefix,
         header_guard=guard,
         machine_type=machine_type,
+        transition_type=public.claim(f"{prefix}_transition_t"),
+        callback_types=MappingProxyType(
+            {
+                role: public.claim(f"{prefix}_{role}_fn")
+                for role in ("guard", "update", "effect", "handler")
+            }
+        ),
+        payload_types=MappingProxyType(
+            {
+                a.name: public.claim(f"{prefix}_{_stem(a.name)}_args_t")
+                for a in machine.actions
+                if a.params
+            }
+        ),
         types=MappingProxyType(types),
         functions=MappingProxyType(functions),
         symbols=MappingProxyType(symbols),
