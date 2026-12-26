@@ -169,6 +169,34 @@ Model timer expirations as additional inputs. Include timer activation state and
 - Equivalence under **unbounded** context (rejected at parse time by design)
 - Bugs-by-omission (edge cases absent from the spec — no tool can catch these)
 
+## Command-line interface
+
+Run `uv run smal` for the command list or add `-h` or `--help` to any command. Use `uv run smal --version` to print the installed version.
+
+| Command | Purpose |
+| --- | --- |
+| [`validate FILE`](#validating-a-machine) | Check structure, expressions and semantics |
+| [`simulate FILE EVENT...`](#simulating-a-machine) | Emit one JSON object for each input |
+| [`analyze FILE`](#exploring-a-machine) | Estimate state-space and dispatch bounds |
+| [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
+| [`generate FILE -o DIR`](#codegen) | Write a C11 header and source file |
+| [`verify FILE`](#verifying-generated-c) | Compare the interpreter against both compiled C builds |
+
+The Typer CLI uses Rich for interactive help, diagnostics, progress and summary tables. Redirecting a stream keeps that stream plain. Progress appears only when both stdout and stderr are interactive. Set `NO_COLOR=1` to disable styling, tables and progress. CI sessions also use plain output. Diagnostics go to stderr. Simulation always writes JSON Lines to stdout, including in a terminal.
+
+```sh
+uv run smal check --help
+NO_COLOR=1 uv run smal check examples/counter/counter.smal
+uv run smal simulate examples/counter/counter.smal increment reset > trace.jsonl
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, including help, version and completed simulations with refused events |
+| 1 | Machine validation, simulation, generation or verification failure, including a failed property check |
+| 2 | Usage error, unknown simulation event, unreadable input or output file conflict or access error |
+| 3 | Inconclusive check or verification, including exhausted exploration limits or an unavailable verification toolchain |
+
 ## Validating a machine
 
 ```sh

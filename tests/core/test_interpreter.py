@@ -1,10 +1,10 @@
 """Pure dispatch, atomic updates, observability and machine errors."""
 
-from argparse import Namespace
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
+import typer
 
 from smal import Machine
 from smal.cli.commands import simulate as cli
@@ -152,7 +152,9 @@ def test_abort_trace(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
     """Do not print a staged action or successful result for a failed step."""
     machine = lower(Machine.from_yaml(RISKY), search_limit=1)
     monkeypatch.setattr(cli, "load_machine", lambda path: machine)
-    assert cli.run(Namespace(path="checked.smal", events=["step"])) == 1
+    with pytest.raises(typer.Exit) as failure:
+        cli.run(Path("checked.smal"), ["step"])
+    assert failure.value.exit_code == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "outside 0..2" in output.err

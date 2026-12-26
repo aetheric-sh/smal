@@ -1,36 +1,37 @@
 """Verify generated C against the reference interpreter."""
 
-from argparse import Namespace
-
+from smal.cli.arguments import Configurations, Dispatches, MachineFile, Timeout
 from smal.cli.commands.analyze import report
-from smal.cli.commands.check import add_limits, outcome
+from smal.cli.commands.check import outcome
+from smal.cli.display import message, progress, summary
 from smal.cli.loading import load_machine
-from smal.core.exploration import Status, estimate
+from smal.core.exploration import DEFAULT_CONFIGURATIONS, DEFAULT_DISPATCHES, Status, estimate
 from smal.verification import verify
 
 
-def register(commands) -> None:
-    """Register the exhaustive C verification pipeline."""
-    description = "Compare generated C11 and sanitized C with the reference interpreter"
-    parser = commands.add_parser("verify", help=description, description=description)
-    add_limits(parser)
-    parser.set_defaults(handler=run)
-
-
-def run(args: Namespace) -> int:
-    """Report bounds before exploration and print the verification result."""
-    machine = load_machine(args.path)
-    bound = estimate(machine)
-    report(bound)
-    print(f"Product configuration bound: {bound.configurations**2}", flush=True)
-    result = verify(
-        machine,
-        max_configurations=args.max_configurations,
-        max_dispatches=args.max_dispatches,
-        timeout=args.timeout,
+def run(
+    path: MachineFile,
+    max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
+    max_dispatches: Dispatches = DEFAULT_DISPATCHES,
+    timeout: Timeout = None,
+) -> None:
+    """Compare generated C11 and sanitized C with the reference interpreter."""
+    machine = load_machine(path)
+    report(estimate(machine), product=True)
+    with progress("Checking reference behavior and verifying generated C"):
+        result = verify(
+            machine,
+            max_configurations=max_configurations,
+            max_dispatches=max_dispatches,
+            timeout=timeout,
+        )
+    summary(
+        "Verification",
+        {
+            "Reachable configurations": len(result.reference.predecessors),
+            "Reference dispatches": result.reference.dispatches,
+        },
     )
-    print(f"Reachable configurations: {len(result.reference.predecessors)}")
-    print(f"Reference dispatches: {result.reference.dispatches}")
     if result.status is Status.PASS:
-        print("Deterministic C generation, C11 and ASan/UBSan comparisons complete")
-    return outcome(args.path, result.status, result.reason, result.trace)
+        message("Deterministic C generation, C11 and ASan/UBSan comparisons complete", "green")
+    outcome(path, result.status, result.reason, result.trace)

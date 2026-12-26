@@ -1,1 +1,1 @@
-"""CLI commands. Each module registers its arguments and handler in register()."""
+"""Typer command handlers registered by smal.cli.app."""

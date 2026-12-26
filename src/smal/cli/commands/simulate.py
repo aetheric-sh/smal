@@ -1,35 +1,28 @@
 """Run an event sequence and print the observable trace as JSON Lines."""
 
 import json
-import sys
-from argparse import Namespace
-from pathlib import Path
+from typing import Annotated
 
+import typer
+
+from smal.cli import display
+from smal.cli.arguments import MachineFile
 from smal.cli.loading import load_machine
 from smal.core.interpreter import RangeError, simulate
 
 
-def register(commands) -> None:
-    """Register the simulate subcommand."""
-    description = "Run events from the initial state and print one JSON record per event"
-    parser = commands.add_parser("simulate", help=description, description=description)
-    parser.add_argument("path", type=Path, metavar="FILE", help="SMAL machine file")
-    parser.add_argument("events", nargs="+", metavar="EVENT", help="event names in input order")
-    parser.set_defaults(handler=run)
-
-
-def run(args: Namespace) -> int:
-    """Validate the complete input sequence before emitting a trace."""
-    machine = load_machine(args.path)
-    for event in args.events:
+def run(
+    path: MachineFile,
+    events: Annotated[list[str], typer.Argument(metavar="EVENT", help="Events in input order")],
+) -> None:
+    """Run events from the initial state and print one JSON record per event."""
+    machine = load_machine(path)
+    for event in events:
         if event not in machine.events:
-            print(
-                f"Unknown event {event!r}. Expected one of {', '.join(machine.events)}",
-                file=sys.stderr,
-            )
-            return 2
+            display.error(f"Unknown event {event!r}. Expected one of {', '.join(machine.events)}")
+            raise typer.Exit(2)
     try:
-        for step in simulate(machine, args.events):
+        for step in simulate(machine, events):
             print(
                 json.dumps(
                     {
@@ -42,6 +35,5 @@ def run(args: Namespace) -> int:
                 )
             )
     except RangeError as error:
-        print(error, file=sys.stderr)
-        return 1
-    return 0
+        display.error(str(error))
+        raise typer.Exit(1) from error

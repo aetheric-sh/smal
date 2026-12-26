@@ -131,8 +131,8 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 
 #### CLI experience
 
-- [ ] Migrate every command to Typer, retaining the individual modules in `src/smal/cli/commands/`. Use Rich consistently for terminal help, diagnostics, progress, tables and report summaries.
-- [ ] Preserve command names, arguments, exit codes and scriptable output, including simulation JSON Lines. Test interactive terminals, redirected output, disabled color and CI. Document exit codes.
+- [x] Migrate every command to Typer, retaining the individual modules in `src/smal/cli/commands/`. Use Rich consistently for terminal help, diagnostics, progress, tables and report summaries.
+- [x] Preserve command names, arguments, exit codes and scriptable output, including simulation JSON Lines. Test interactive terminals, redirected output, disabled color and CI. Document [exit codes and terminal behavior](../README.md#command-line-interface).
 
 #### Interactive simulation study
 

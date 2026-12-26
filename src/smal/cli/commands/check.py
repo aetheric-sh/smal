@@ -1,10 +1,13 @@
 """Check all reachable configurations with explicit resource limits."""
 
-from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from shlex import join
 
+import typer
+
+from smal.cli.arguments import Configurations, Dispatches, MachineFile, Timeout
 from smal.cli.commands.analyze import report
+from smal.cli.display import message, progress, summary
 from smal.cli.loading import load_machine
 from smal.core.exploration import (
     DEFAULT_CONFIGURATIONS,
@@ -15,51 +18,39 @@ from smal.core.exploration import (
 )
 
 
-def _positive(text: str) -> int:
-    value = int(text)
-    if value < 1:
-        raise ValueError("Expected a positive integer")
-    return value
-
-
-def register(commands) -> None:
-    """Register reference property checks."""
-    description = "Check invariants, reachability and deadlocks by exhaustive exploration"
-    parser = commands.add_parser("check", help=description, description=description)
-    add_limits(parser)
-    parser.set_defaults(handler=run)
-
-
-def add_limits(parser: ArgumentParser) -> None:
-    """Share exploration arguments between check and verify."""
-    parser.add_argument("path", type=Path, metavar="FILE")
-    parser.add_argument("--max-configurations", type=_positive, default=DEFAULT_CONFIGURATIONS)
-    parser.add_argument("--max-dispatches", type=_positive, default=DEFAULT_DISPATCHES)
-    parser.add_argument("--timeout", type=_positive, metavar="SECONDS")
-
-
-def run(args: Namespace) -> int:
-    """Print the bound before exploration and a replay command for failing traces."""
-    machine = load_machine(args.path)
+def run(
+    path: MachineFile,
+    max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
+    max_dispatches: Dispatches = DEFAULT_DISPATCHES,
+    timeout: Timeout = None,
+) -> None:
+    """Check invariants, reachability and deadlocks by exhaustive exploration."""
+    machine = load_machine(path)
     report(estimate(machine))
-    result = check(
-        machine,
-        max_configurations=args.max_configurations,
-        max_dispatches=args.max_dispatches,
-        timeout=args.timeout,
+    with progress("Exploring reachable configurations"):
+        result = check(
+            machine,
+            max_configurations=max_configurations,
+            max_dispatches=max_dispatches,
+            timeout=timeout,
+        )
+    summary(
+        "Exploration",
+        {
+            "Reachable configurations": len(result.predecessors),
+            "Dispatches": result.dispatches,
+            **{f"  {event}": count for event, count in result.coverage.items()},
+        },
     )
-    print(f"Reachable configurations: {len(result.predecessors)}")
-    print(f"Dispatches: {result.dispatches}")
-    for event, count in result.coverage.items():
-        print(f"  {event}: {count}")
-    return outcome(args.path, result.status, result.reason, result.trace)
+    outcome(path, result.status, result.reason, result.trace)
 
 
-def outcome(path: Path, status: Status, reason: str, trace: tuple[str, ...] | None) -> int:
+def outcome(path: Path, status: Status, reason: str, trace: tuple[str, ...] | None) -> None:
     """Print the terminal result and an optional shortest reference replay."""
-    print(f"{status}: {reason}" if reason else status)
+    style = {Status.PASS: "bold green", Status.FAIL: "bold red", Status.INCONCLUSIVE: "bold yellow"}
+    message(f"{status}: {reason}" if reason else str(status), style[status])
     if trace:
-        print("Replay:", join(["smal", "simulate", str(path), *trace]))
+        message("Replay: " + join(["smal", "simulate", str(path), *trace]), "cyan")
     elif trace == ():
-        print("Failure in the initial configuration (no inputs)")
-    return {Status.PASS: 0, Status.FAIL: 1, Status.INCONCLUSIVE: 3}[status]
+        message("Failure in the initial configuration (no inputs)", "yellow")
+    raise typer.Exit({Status.PASS: 0, Status.FAIL: 1, Status.INCONCLUSIVE: 3}[status])

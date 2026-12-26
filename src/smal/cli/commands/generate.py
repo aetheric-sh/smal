@@ -1,45 +1,16 @@
 """Generate a C11 header and implementation from a validated SMAL machine."""
 
-import sys
-from argparse import ArgumentTypeError, Namespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Annotated
 
+import typer
+
+from smal.cli import display
+from smal.cli.arguments import MachineFile
 from smal.cli.loading import load_machine
 from smal.codegen import GeneratedFile
 from smal.codegen.c import CBackend, COptions, CTypeError
-
-
-def _prefix(value: str) -> COptions:
-    try:
-        return COptions(prefix=value)
-    except ValueError as error:
-        raise ArgumentTypeError(str(error)) from error
-
-
-def register(commands) -> None:
-    """Register C generation and output options."""
-    description = "Generate a C11 header and source file"
-    parser = commands.add_parser("generate", help=description, description=description)
-    parser.add_argument("path", type=Path, metavar="FILE", help="SMAL machine file")
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        required=True,
-        metavar="DIR",
-        help="Output directory (created if needed)",
-    )
-    parser.add_argument(
-        "--prefix",
-        type=_prefix,
-        dest="options",
-        default=COptions(),
-        metavar="NAME",
-        help="Override the C symbol prefix only",
-    )
-    parser.add_argument("--force", action="store_true", help="Replace differing output files")
-    parser.set_defaults(handler=run)
 
 
 def _write(source: Path, output: Path, files: tuple[GeneratedFile, ...], force: bool) -> None:
@@ -68,18 +39,32 @@ def _write(source: Path, output: Path, files: tuple[GeneratedFile, ...], force: 
                 (Path(directory) / path.name).replace(path)
 
 
-def run(args: Namespace) -> int:
-    """Generate in memory before touching the output directory."""
-    machine = load_machine(args.path)
+def run(
+    path: MachineFile,
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", metavar="DIR", help="Output directory (created if needed)"),
+    ],
+    prefix: Annotated[
+        str | None, typer.Option(metavar="NAME", help="Override the C symbol prefix only")
+    ] = None,
+    force: Annotated[bool, typer.Option("--force", help="Replace differing output files")] = False,
+) -> None:
+    """Generate a C11 header and source file."""
     try:
-        files = CBackend(args.options).generate(machine)
-        _write(args.path, args.output, files, args.force)
+        options = COptions(prefix=prefix)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--prefix") from error
+    machine = load_machine(path)
+    try:
+        with display.progress("Generating C11 header and source"):
+            files = CBackend(options).generate(machine)
+            _write(path, output, files, force)
     except CTypeError as error:
-        print(error.diagnostic, file=sys.stderr)
-        return 1
+        display.diagnostic(error.diagnostic)
+        raise typer.Exit(1) from error
     except OSError as error:
-        print(error, file=sys.stderr)
-        return 2
+        display.error(str(error))
+        raise typer.Exit(2) from error
     for artifact in files:
-        print(args.output / artifact.path)
-    return 0
+        display.message(str(output / artifact.path), "green")
