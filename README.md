@@ -179,6 +179,7 @@ Run `uv run smal` for the command list or add `-h` or `--help` to any command. U
 | [`simulate FILE EVENT...`](#simulating-a-machine) | Emit one JSON object for each input |
 | [`analyze FILE`](#exploring-a-machine) | Estimate state-space and dispatch bounds |
 | [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
+| [`diagram FILE`](#mermaid-diagrams) | Render a Mermaid state diagram |
 | [`generate FILE -o DIR`](#codegen) | Write a C11 header and source file |
 | [`verify FILE`](#verifying-generated-c) | Compare the interpreter against both compiled C builds |
 | [`report FILE`](#validation-reports) | Run the pipeline and report every check as text or JSON |
@@ -217,6 +218,43 @@ The decoder stops at the first YAML error. Structural validation runs after deco
 Each guard pair and each integer range check has a default budget of 10,000 [interval checks](docs/semantics.md#static-analysis-limits). Unresolved overlap blocks lowering. An unresolved range produces a warning and requires a runtime check.
 
 Python callers can use `smal.core.validation.validate_file(path)` to get the same diagnostics as a list. An empty list means no issues. Warnings go to stderr and do not change the success status. File access errors raise `OSError`.
+
+## Mermaid diagrams
+
+```sh
+uv run smal diagram examples/review/review.smal
+uv run smal diagram examples/traffic_light/traffic_light.smal --format mermaid -o build/traffic_light.mmd
+```
+
+`smal diagram` validates the machine and writes plain Mermaid source to stdout. Use `-o FILE` or `--output FILE` to save it instead. Parent directories are created as needed. Diagnostics go to stderr. Invalid machines leave the destination untouched.
+
+Paste the output into a Mermaid editor or a Markdown code block marked `mermaid`. The [review machine](examples/review/review.smal) renders as follows.
+
+```mermaid
+stateDiagram-v2
+    %% Review
+    state "Pending" as S0
+    state "Approved" as S1
+    state "Rejected" as S2
+    [*] --> S0
+    S0 --> S1 : approve / publish()
+    S0 --> S2 : reject
+    S1 --> [*]
+    S2 --> [*]
+```
+
+The incoming `[*]` arrow selects the initial state. Each final state has an outgoing arrow to `[*]`. An omitted target becomes a self-transition. Labels show the event, an optional guard in brackets, then any updates and action calls after `/`. Updates happen simultaneously, followed by actions in declaration order on the transition. Guard names, constants and `else` retain their original spelling.
+
+Python callers can render the validated declarations without reading the file twice.
+
+```python
+from smal.core.validation import analyze_source
+from smal.diagramming import render_mermaid
+
+machine, diagnostics = analyze_source("examples/review/review.smal")
+if machine is not None:
+    print(render_mermaid(machine.source), end="")
+```
 
 ## Validation reports
 
@@ -413,7 +451,7 @@ uv run pytest --cov
 
 ## Tooling
 
-- **Diagramming**: SVG, PlantUML, Mermaid
+- **Diagramming**: [Mermaid state diagrams](#mermaid-diagrams). SVG and PlantUML are planned.
 - **Simulation / test harness**: CLI step-through simulation, programmatic simulation of event sequences, sequential playback (capture a known bug as an event sequence and replay it)
 - **CLI-first**: Everything available as one-shot CLI commands — usable as a shell tool and in CI
 - **Diff/merge**: Structural diff via `git diff` on the YAML source

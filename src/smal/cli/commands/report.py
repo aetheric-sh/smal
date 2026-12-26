@@ -5,13 +5,13 @@ from contextlib import nullcontext
 from enum import StrEnum
 from pathlib import Path
 from shlex import join
-from tempfile import TemporaryDirectory
 from typing import Annotated
 
 import typer
 
 from smal.cli import display
 from smal.cli.arguments import Configurations, Dispatches, MachineFile, Timeout
+from smal.cli.output import write_output
 from smal.core.exploration import DEFAULT_CONFIGURATIONS, DEFAULT_DISPATCHES, Status
 from smal.core.semantics.lowering import DEFAULT_SEARCH_LIMIT
 from smal.report import Report, build_report
@@ -70,16 +70,6 @@ def _lines(report: Report) -> Iterator[tuple[str, str]]:
         yield report.replay or "Failure in the initial configuration (no inputs)", ""
 
 
-def _write(path: Path, source: Path, content: str) -> None:
-    if path.is_symlink() or (path.exists() and (not path.is_file() or path.samefile(source))):
-        raise OSError(f"{path}: choose a regular report file distinct from the input machine")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent) as directory:
-        staged = Path(directory) / "report"
-        staged.write_text(content, encoding="utf-8", newline="\n")
-        staged.replace(path)
-
-
 def run(
     path: MachineFile,
     output: Annotated[
@@ -123,7 +113,7 @@ def run(
             if output is None:
                 print(content)
             else:
-                _write(output, path, content + "\n")
+                write_output(output, path, content + "\n")
     except OSError as error:
         display.error(str(error))
         raise typer.Exit(2) from error

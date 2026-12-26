@@ -50,7 +50,7 @@ def test_interactive():
     """Render Rich help, progress, tables and literal diagnostic text."""
     code, help_text = _terminal("--help")
     assert code == 0 and "\x1b[" in help_text
-    for command in ("check", "generate", "validate", "verify", "simulate", "analyze"):
+    for command in ("check", "diagram", "generate", "validate", "verify", "simulate", "analyze"):
         assert command in help_text
     code, output = _terminal("check", COUNTER)
     assert code == 0

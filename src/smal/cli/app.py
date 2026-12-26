@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from smal.cli.commands import analyze, check, generate, report, simulate, validate, verify
+from smal.cli.commands import analyze, check, diagram, generate, report, simulate, validate, verify
 from smal.cli.display import interactive
 
 app = typer.Typer(
@@ -38,6 +38,7 @@ app.command("validate")(validate.run)
 app.command("simulate")(simulate.run)
 app.command("analyze")(analyze.run)
 app.command("check")(check.run)
+app.command("diagram")(diagram.run)
 app.command("generate")(generate.run)
 app.command("verify")(verify.run)
 app.command("report")(report.run)

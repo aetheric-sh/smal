@@ -1,5 +1,6 @@
 """Present YAML, structural and expression errors as SMAL diagnostics."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -63,13 +64,21 @@ def _structural_errors(document: Document, error: ValidationError) -> list[Diagn
     )
 
 
-def analyze_file(
+@dataclass(frozen=True, slots=True)
+class ValidatedMachine:
+    """Original declarations and the validated IR from the same parse."""
+
+    source: Machine
+    ir: MachineIR
+
+
+def analyze_source(
     path: str | Path,
     *,
     search_limit: int = DEFAULT_SEARCH_LIMIT,
     progress: ValidationProgress | None = None,
-) -> tuple[MachineIR | None, list[Diagnostic]]:
-    """Check structure, expression syntax and semantics in one file. I/O errors propagate."""
+) -> tuple[ValidatedMachine | None, list[Diagnostic]]:
+    """Retain authored expressions for consumers such as diagram renderers."""
     progress = progress or ValidationProgress()
     progress.phase = ValidationPhase.YAML
     try:
@@ -82,9 +91,20 @@ def analyze_file(
         return None, _structural_errors(document, error)
     try:
         ir = lower(machine, search_limit=search_limit, progress=progress)
-        return ir, list(ir.warnings)
+        return ValidatedMachine(machine, ir), list(ir.warnings)
     except SemanticError as error:
         return None, [*progress.warnings, error.diagnostic]
+
+
+def analyze_file(
+    path: str | Path,
+    *,
+    search_limit: int = DEFAULT_SEARCH_LIMIT,
+    progress: ValidationProgress | None = None,
+) -> tuple[MachineIR | None, list[Diagnostic]]:
+    """Check structure, expression syntax and semantics in one file. I/O errors propagate."""
+    validated, diagnostics = analyze_source(path, search_limit=search_limit, progress=progress)
+    return validated.ir if validated else None, diagnostics
 
 
 def validate_file(path: str | Path) -> list[Diagnostic]:

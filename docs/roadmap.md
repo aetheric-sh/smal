@@ -143,7 +143,8 @@ See the [language draft](language.md) and [execution rules and traces](semantics
 #### Developer tools and packaging
 
 - [ ] Add trace capture and `smal replay`.
-- [ ] Add Mermaid, PlantUML, and SVG diagrams and document custom Jinja2 templates.
+- [x] Render [Mermaid state diagrams](../README.md#mermaid-diagrams) to stdout or a file with `smal diagram`.
+- [ ] Add PlantUML and SVG diagrams and document custom Jinja2 templates.
 - [ ] Build and test installable packages with end-to-end CLI examples.
 
 **Done when** a clean installation can validate, simulate, generate, verify, diagram and replay a saved failure through the Typer CLI. Terminal and file reports agree on every check, CI output remains scriptable and the REPL decision is documented.
