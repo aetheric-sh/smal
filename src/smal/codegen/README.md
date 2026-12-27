@@ -37,7 +37,7 @@ codegen/
     └── templates/
         ├── machine.h.j2
         ├── machine.c.j2   # Shared API implementation and switch dispatch
-        ├── bounds.c.j2    # Shared event and state checks
+        ├── macros/        # Reusable C declarations and implementations
         ├── table.c.j2     # Transition records and dispatcher (default)
         ├── matrix.c.j2    # State/event function pointer matrix
         └── verify.c.j2    # Standalone verification probe
@@ -68,6 +68,44 @@ for artifact in CBackend().generate(machine):
 ```
 
 Compile the generated source with `cc -std=c11 -Wall -Wextra -Werror -pedantic -c build/generated/counter.c -o build/generated/counter.o`.
+
+## Composing C templates
+
+Use the C package's Jinja environment to import macros from a trusted custom template.
+For example, render only the enums for a host that supplies its own machine storage.
+
+```python
+from pathlib import Path
+
+from smal import Machine
+from smal.codegen.c import build_model
+from smal.codegen.renderer import template_environment
+from smal.core.semantics import lower
+
+machine = lower(Machine.from_file(Path("examples/counter/counter.smal")))
+model = build_model(machine)
+env = template_environment("smal.codegen.c")
+template = env.from_string("""{% import "macros/declarations.j2" as decl %}
+{% for enum in model.enums %}
+{{ decl.enum(enum) }}
+{% endfor %}""")
+print(template.render(model=model))
+```
+
+The public macros take explicit arguments and can be imported without `with context`.
+Nonempty declarations include a trailing newline. Use `-}}` to suppress whitespace
+after a call when you want adjacent declarations.
+
+| Module under `macros/` | Public calls |
+| --- | --- |
+| `declarations.j2` | `constants(model.constants)`, `enum(spec)` for one member of `model.enums`, `struct(name, fields)` for nonempty fields with C `type` and `name` |
+| `machine.j2` | `context(model)`, `struct(model)`, `step_result(model)`, `public_api(model)`, `init(model)` |
+| `effects.j2` | `declarations(model)` emits payloads and the effect type |
+
+Context and effect declarations render empty when unused. Follow
+[`machine.h.j2`](c/templates/machine.h.j2) for declaration order and the maximum
+effect count definition. The dispatch strategy modules and shared bounds checks
+are internal. The source templates retain the `handlers` and `dispatch` blocks.
 
 ## Dispatch strategies
 

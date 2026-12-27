@@ -1,0 +1,20 @@
+{% import "macros/declarations.j2" as decl %}
+
+{% macro declarations(model) %}
+{% set types = model.names.types %}
+{% if model.max_effects %}
+{% for action in model.payloads %}
+{{ decl.struct(action.payload_type, action.parameters) }}
+{% endfor %}
+typedef struct {{ types.effect }} {
+    {{ types.action }} action;
+{% if model.payloads %}
+    union {
+{% for action in model.payloads %}
+        {{ action.payload_type }} {{ action.field }};
+{% endfor %}
+    } args;
+{% endif %}
+} {{ types.effect }};
+{% endif %}
+{% endmacro %}

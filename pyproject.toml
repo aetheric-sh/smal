@@ -31,7 +31,7 @@ dev = [
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-"smal.codegen.c" = ["templates/*.j2"]
+"smal.codegen.c" = ["templates/*.j2", "templates/macros/*.j2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

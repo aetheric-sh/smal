@@ -1,35 +1,9 @@
+{% import "macros/matrix.j2" as matrix %}
 {% extends "machine.c.j2" %}
 {% block handlers %}
-
-typedef {{ types.step }} (*{{ names.callback_types.handler }})({{ names.machine_type }} *machine);
-{% for state in model.states %}
-{% for case in state.cases %}
-
-static {{ types.step }} {{ case.handler }}({{ names.machine_type }} *machine)
-{
-{% for block in case.blocks %}
-{{ block | indent(4, true) }}
-{% endfor %}
-    return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
-}
-{% endfor %}
-{% endfor %}
+{{ matrix.handlers(model) -}}
 {% endblock %}
 
 {% block dispatch %}
-    /* Unspecified state/event pairs have null handlers, including final states. */
-    static const {{ names.callback_types.handler }} handlers[{{ model.states | length }}][{{ names.events | length }}] = {
-{% for state in model.states %}
-{% for case in state.cases %}
-        [{{ state.name }}][{{ case.event }}] = {{ case.handler }},
-{% endfor %}
-{% endfor %}
-    };
-
-{% include "bounds.c.j2" %}
-    {{ names.callback_types.handler }} handler = handlers[machine->state][event];
-    if (handler == NULL) {
-        return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
-    }
-    return handler(machine);
+{{ matrix.dispatch(model) -}}
 {% endblock %}

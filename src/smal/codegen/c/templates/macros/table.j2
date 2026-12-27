@@ -1,0 +1,107 @@
+{% import "macros/dispatch.j2" as checks %}
+
+{% macro handlers(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+{% set symbols = model.names.symbols %}
+{% for name, expression in model.table.guards %}
+
+static bool {{ name }}(const {{ names.machine_type }} *machine)
+{
+    (void)machine;
+    return {{ expression }};
+}
+{% endfor %}
+{% for name, body in model.table.updates %}
+
+static bool {{ name }}(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next)
+{
+    (void)machine;
+    (void)next;
+{{ body | indent(4, true) }}
+    return true;
+}
+{% endfor %}
+{% for name, body in model.table.effects %}
+
+static bool {{ name }}(const {{ names.machine_type }} *next, {{ types.effect }} *effect)
+{
+    (void)next;
+{{ body | indent(4, true) }}
+    return true;
+}
+{% endfor %}
+
+typedef bool (*{{ names.callback_types.guard }})(const {{ names.machine_type }} *machine);
+typedef bool (*{{ names.callback_types.update }})(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next);
+{% if model.max_effects %}
+typedef bool (*{{ names.callback_types.effect }})(const {{ names.machine_type }} *next, {{ types.effect }} *effect);
+{% endif %}
+
+typedef struct {{ names.prefix }}_transition {
+    {{ types.state }} source;
+    {{ types.event }} event;
+    {{ names.callback_types.guard }} guard;
+    {{ types.state }} target;
+    {{ names.callback_types.update }} update;
+{% if model.max_effects %}
+    {{ names.callback_types.effect }} effects[{{ symbols.MAX_EFFECTS }}];
+    {{ model.effect_count_type }} effect_count;
+{% endif %}
+} {{ names.transition_type }};
+
+static const {{ names.transition_type }} {{ names.prefix }}_transitions[] = {
+{% for row in model.table.rows %}
+    {
+        .source = {{ row.source }},
+        .event = {{ row.event }},
+        .guard = {{ row.guard }},
+        .target = {{ row.target }},
+        .update = {{ row.update }},
+{% if row.effects %}
+        .effects = {
+{% for callback in row.effects %}
+            {{ callback }},
+{% endfor %}
+        },
+        .effect_count = {{ row.effects | length }}u,
+{% endif %}
+    },
+{% endfor %}
+};
+{% endmacro %}
+
+{% macro dispatch(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+{% set symbols = model.names.symbols %}
+{{ checks.bounds(names) }}
+    const size_t count = sizeof {{ names.prefix }}_transitions / sizeof {{ names.prefix }}_transitions[0];
+    for (size_t i = 0; i < count; ++i) {
+        const {{ names.transition_type }} *row = &{{ names.prefix }}_transitions[i];
+        if (row->source != machine->state || row->event != event) {
+            continue;
+        }
+        if (row->guard != NULL && !row->guard(machine)) {
+            continue;
+        }
+
+        {{ names.machine_type }} next = *machine;
+        next.state = row->target;
+        {{ types.step }} step = { .result = {{ symbols.ACCEPTED }} };
+        if (row->update != NULL && !row->update(machine, &next)) {
+            return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_RANGE }} };
+        }
+{% if model.max_effects %}
+        for (size_t j = 0; j < row->effect_count; ++j) {
+            if (!row->effects[j](&next, &step.effects[j])) {
+                return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_RANGE }} };
+            }
+        }
+        step.effect_count = row->effect_count;
+{% endif %}
+        *machine = next;
+        return step;
+    }
+    return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
+{% endmacro %}

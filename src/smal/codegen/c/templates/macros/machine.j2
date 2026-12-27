@@ -1,0 +1,63 @@
+{% import "macros/declarations.j2" as decl %}
+
+{% macro context(model) %}
+{% if model.context %}
+{{ decl.struct(model.names.types.context, model.context) -}}
+{% endif %}
+{% endmacro %}
+
+{% macro struct(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+typedef struct {{ names.machine_type }} {
+    {{ types.state }} state;
+{% if model.context %}
+    {{ types.context }} context;
+{% endif %}
+} {{ names.machine_type }};
+{% endmacro %}
+
+{% macro step_result(model) %}
+{% set types = model.names.types %}
+{% set symbols = model.names.symbols %}
+typedef struct {{ types.step }} {
+    {{ types.result }} result;
+    {{ types.error }} error;
+    {{ model.effect_count_type }} effect_count;
+{% if model.max_effects %}
+    {{ types.effect }} effects[{{ symbols.MAX_EFFECTS }}];
+{% endif %}
+} {{ types.step }};
+{% endmacro %}
+
+{% macro public_api(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+/* Initialize or restart without emitting effects. Returns false for NULL. */
+bool {{ names.functions.init }}({{ names.machine_type }} *machine);
+
+/* Refusals and errors leave the machine unchanged. */
+{{ types.step }} {{ names.functions.dispatch }}({{ names.machine_type }} *machine, {{ types.event }} event);
+{% endmacro %}
+
+{% macro init(model) %}
+{% set names = model.names %}
+bool {{ names.functions.init }}({{ names.machine_type }} *machine)
+{
+    if (machine == NULL) {
+        return false;
+    }
+
+    *machine = ({{ names.machine_type }}){
+        .state = {{ model.initial_state }},
+{% if model.context %}
+        .context = {
+{% for field in model.context %}
+            .{{ field.name }} = {{ field.initial }},
+{% endfor %}
+        },
+{% endif %}
+    };
+    return true;
+}
+{% endmacro %}

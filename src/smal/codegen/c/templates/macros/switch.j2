@@ -1,0 +1,50 @@
+{% macro handlers(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+{% set symbols = model.names.symbols %}
+{% for state in model.states if state.handler %}
+
+static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {{ types.event }} event)
+{
+    switch (event) {
+{% for case in state.cases %}
+    case {{ case.event }}:
+{% for block in case.blocks %}
+{{ block | indent(8, true) }}
+{% endfor %}
+        break;
+{% endfor %}
+    default:
+        break;
+    }
+    return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
+}
+{% endfor %}
+{% endmacro %}
+
+{% macro dispatch(model) %}
+{% set names = model.names %}
+{% set types = model.names.types %}
+{% set symbols = model.names.symbols %}
+    switch (event) {
+{% for event in names.events.values() %}
+    case {{ event }}:
+{% endfor %}
+        break;
+    default:
+        return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_UNKNOWN_EVENT }} };
+    }
+
+    switch (machine->state) {
+{% for state in model.states %}
+    case {{ state.name }}:
+{% if state.handler %}
+        return {{ state.handler }}(machine, event);
+{% else %}
+        return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
+{% endif %}
+{% endfor %}
+    default:
+        return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_INVALID_CONFIGURATION }} };
+    }
+{% endmacro %}

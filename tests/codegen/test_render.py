@@ -7,6 +7,7 @@ from ruamel.yaml import YAML
 
 from smal import Machine
 from smal.codegen.c import CBackend, COptions, DispatchStrategy, build_model, emit_literal
+from smal.codegen.renderer import template_environment
 from smal.core.semantics import lower
 
 EXAMPLES = Path(__file__).parents[2] / "examples"
@@ -280,3 +281,43 @@ int main(void) {
 """,
         tmp_path / source,
     )
+
+
+def test_custom_template_composes_c_macros():
+    """Import declarations without the backend's ambient template variables."""
+    machine = lower(Machine.from_file(EXAMPLES / "counter/counter.smal"))
+    model = build_model(machine, COptions(prefix="device"))
+    template = template_environment("smal.codegen.c").from_string(
+        """{% import "macros/declarations.j2" as decl %}
+{% import "macros/machine.j2" as machine %}
+{{ decl.enum(spec.enums[0]) }}
+{{ machine.context(spec) }}
+{{ machine.public_api(spec) }}"""
+    )
+    result = template.render(spec=model)
+    assert f"}} {model.enums[0].name};" in result
+    assert f"typedef struct {model.names.types['context']}" in result
+    assert "device_dispatch(" in result
+    header, _ = CBackend(COptions(prefix="device")).generate(machine)
+    for fragment in result.split("\n\n"):
+        assert fragment in header.content
+
+
+def test_dispatch_templates_share_header_and_select_one_implementation():
+    """Check strategy composition even when no C compiler is available."""
+    machine = lower(Machine.from_file(EXAMPLES / "counter/counter.smal"))
+    markers = {
+        DispatchStrategy.SWITCH: "switch (machine->state)",
+        DispatchStrategy.MATRIX: "handlers[machine->state][event]",
+        DispatchStrategy.TABLE: "device_transitions[i]",
+    }
+    headers = set()
+    for strategy in DispatchStrategy:
+        backend = CBackend(COptions(prefix="device", dispatch=strategy))
+        header, source = backend.generate(machine)
+        headers.add(header.content)
+        assert source.content.count("bool device_init(") == 1
+        assert source.content.count("device_dispatch(") == 1
+        for key, marker in markers.items():
+            assert (marker in source.content) == (key == strategy)
+    assert len(headers) == 1

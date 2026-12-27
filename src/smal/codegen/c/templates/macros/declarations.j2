@@ -1,0 +1,21 @@
+{% macro constants(items) %}
+{% for constant in items %}
+#define {{ constant.name }} {{ constant.literal }}
+{% endfor %}
+{% endmacro %}
+
+{% macro enum(spec) %}
+typedef enum {
+{% for member in spec.members %}
+    {{ member }},
+{% endfor %}
+} {{ spec.name }};
+{% endmacro %}
+
+{% macro struct(name, fields) %}
+typedef struct {{ name }} {
+{% for field in fields %}
+    {{ field.type }} {{ field.name }};
+{% endfor %}
+} {{ name }};
+{% endmacro %}

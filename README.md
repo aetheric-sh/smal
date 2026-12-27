@@ -117,7 +117,7 @@ Use `-o DIR` or `--output DIR` to select the required destination. Identical fil
 
 Exit status is 0 on success, 1 for validation or C type errors and 2 for invalid arguments, output conflicts or file access errors. Diagnostics go to stderr.
 
-See the [code generation guide](src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Custom templates, optional debug hooks, C++ and Rust are planned extensions.
+See the [code generation guide](src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Python callers can [compose custom templates from C macros](src/smal/codegen/README.md#composing-c-templates). CLI template selection, optional debug hooks, C++ and Rust are planned extensions.
 
 ## Testing
 

@@ -1,7 +1,10 @@
+{% macro bounds(names) %}
+{% set types = names.types %}
+{% set symbols = names.symbols %}
     if ((uintmax_t)event >= {{ names.events | length }}u) {
         return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_UNKNOWN_EVENT }} };
     }
     if ((uintmax_t)machine->state >= {{ names.states | length }}u) {
         return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_INVALID_CONFIGURATION }} };
     }
-
+{% endmacro %}
