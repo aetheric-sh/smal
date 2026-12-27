@@ -1,10 +1,29 @@
 # SMAL language
 
-This draft defines the input to the M1 parser and M2 validator. Run [`smal validate`](../README.md#validating-a-machine) to check YAML, machine structure, expressions and semantics. See [execution semantics](semantics.md) for dispatch behavior.
+A machine declares its initial state, the events it accepts as inputs and the transitions between states. Run [`smal validate`](cli.md#validating-a-machine) to check a file. See [execution semantics](semantics.md) for how SMAL handles each event.
+
+## A minimal machine
+
+Save this as `light.smal` and run `smal simulate light.smal toggle toggle`. The first event turns the light on. The second returns it to its initial state.
+
+```yaml
+machine: Light
+initial: Off
+events: [toggle]
+states:
+  Off:
+    transitions:
+      - on: toggle
+        target: On
+  On:
+    transitions:
+      - on: toggle
+        target: Off
+```
 
 ## Machine files
 
-A `.smal` file contains one UTF-8 YAML 1.2 document using the core schema. In particular, `on` is a string. Reject duplicate keys, unknown fields, explicit tags, anchors, aliases and merge keys. Preserve file, line and column for diagnostics. Mapping order has no semantic meaning.
+Write one UTF-8 YAML 1.2 document per `.smal` file. SMAL uses the core schema, so `on` is a string. Mapping order has no semantic meaning. The parser rejects duplicate keys, unknown fields, explicit tags, anchors, aliases and merge keys.
 
 Use case-sensitive identifiers matching `[A-Za-z_][A-Za-z0-9_]*`. Reserve `true`, `false`, `and`, `or`, `not` and `else`. State, event, constant, context, guard and enum member names must be distinct across the machine. Actions have a separate namespace.
 

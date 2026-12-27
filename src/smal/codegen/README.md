@@ -1,6 +1,6 @@
 # SMAL code generation
 
-The C backend generates allocation-free C11 using table, matrix or switch dispatch. C++ and Rust are planned extensions. See the [implementation roadmap](../../../docs/roadmap.md).
+The C backend generates allocation-free C11 using table, matrix or switch dispatch. For command examples and output options, see [Generating C](../../../docs/cli.md#generating-c). This guide covers the Python backend, template customization and verification.
 
 ## Pipeline
 
@@ -42,8 +42,6 @@ codegen/
         ├── matrix.c.j2    # State/event function pointer matrix
         └── verify.c.j2    # Standalone verification probe
 ```
-
-Add future language packages alongside `c/`. Start with C-specific emitters and extract shared traversal or interfaces when a second backend demonstrates the need.
 
 ## In-memory generation contract
 
@@ -203,7 +201,7 @@ Use [resolved constants and bounds](../../../docs/semantics.md#compile-time-eval
 
 1. **Map identifiers and types.** Assign stable names, handle reserved words and collisions, and select types for both stored values and intermediate results.
 2. **Emit expressions.** Recursively translate literals, variable references, and unary and binary operations. Preserve grouping, short-circuit behavior, signedness, and the DSL's arithmetic rules.
-3. **Emit statements.** Derive typed effect records from declared action signatures and preserve parameter order. Stage effects until all range checks succeed. Implement context updates, state changes, event raises, and action calls in the order specified by the IR. Keep queue operations and host effects out of guard evaluation.
+3. **Emit statements.** Derive typed effect records from declared action signatures and preserve parameter order. Stage effects until all range checks succeed. Evaluate updates against the old context and action arguments against the staged context. The host executes the returned effects.
 4. **Build the dispatch structure.** Table, matrix and switch strategies share the C mappers and emitters. Each strategy supplies its own dispatch layout and any required helper declarations.
 5. **Render files.** Jinja2 templates organize declarations, boilerplate, and formatting. Built-in and custom templates consume the same target model. Resolve operators, type conversions, and update ordering before rendering.
 
@@ -233,7 +231,7 @@ With `enabled` true and `(x, y) = (2, 7)`, the result must be `(7, 2)`. Assignin
 
 ## Verification
 
-[`smal verify`](../../../README.md#verifying-generated-c) uses `smal.verification` to compile the public C API with a separate probe from `verify.c.j2`. Only the verification builds include the probe. `smal generate` continues to return the header and implementation.
+[`smal verify`](../../../docs/cli.md#verifying-generated-c) uses `smal.verification` to compile the public C API with a separate probe from `verify.c.j2`. Only the verification builds include the probe. `smal generate` continues to return the header and implementation.
 
 The reference checker records configurations in breadth-first discovery order and retains a shortest path to each. For deterministic machines with no hidden storage, equality of the initial snapshots and of each successor implies that all reachable pairs have equal snapshots. The verifier can therefore restore each discovered configuration and test every declared event, including refusals and events in final states. A mismatch ends the search with the path to that configuration followed by the failing input.
 

@@ -25,3 +25,5 @@ jobs:
         run: "$CC --version"
       - name: Test Python and verify generated machines with C11, ASan and UBSan
         run: uv run --locked pytest --cov
+      - name: Build and exercise the installed wheel outside the checkout
+        run: bash tests/smoke_install.sh ${{ matrix.python }}

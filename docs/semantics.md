@@ -57,9 +57,9 @@ The Python API accepts `lower(machine, search_limit=10000)`. The limit counts re
 
 ## Exhaustive exploration
 
-The checker starts from the initial configuration and traverses reachable configurations breadth first. A configuration is identified by its state and complete context. Emitted effects and the input history do not affect future dispatch. Check [invariants](language.md#invariants) on first processing each configuration, including final states. Attempt every event even if it has no transition. An accepted self-transition prevents deadlock.
+The checker starts from the initial configuration and traverses reachable configurations breadth first. A configuration is identified by its state and complete context. Emitted effects and the input history do not affect future dispatch. The checker evaluates [invariants](language.md#invariants) on the first visit to each configuration, including final states. It tries every declared event, even those without transitions. An accepted self-transition prevents deadlock.
 
-The present language has no internal dispatch loop. Each input evaluates finitely many pure guards, selects at most one transition and performs a finite list of assignments and calls. Termination follows from this structure and acyclic expression dependencies. The queue extensions below will require additional runtime and verification checks.
+The present language has no internal dispatch loop. Each input evaluates finitely many pure guards, selects at most one transition and performs a finite list of assignments and calls. Termination follows from this structure and acyclic expression dependencies.
 
 The predecessor recorded on first discovery gives a shortest input path. An initial violation has an empty trace. A range failure includes the triggering input. A state proven unreachable after exhaustive search has no replay trace. The checker reports **PASS** only after processing all reachable configurations and inputs. A proven violation yields **FAIL**. Reaching an exploration limit without a violation yields **INCONCLUSIVE**, even if no problem has appeared so far.
 
@@ -73,14 +73,3 @@ Start each file from a fresh machine and feed the rows in order. Each row record
 | [Turnstile](../examples/turnstile/trace.yaml) | A locked push is refused. A coin unlocks before the beep. |
 | [Counter](../examples/counter/trace.yaml) | Both boundaries refuse outward steps. Reset at zero still emits `display(0)`. |
 | [Traffic light](../examples/traffic_light/trace.yaml) | A pedestrian request extends red by one advance. Without a request the next advance goes directly to green. |
-
-## Planned M7 extensions
-
-The following execution policy reserves behavior for future language extensions. The first release accepts only the fields in the language document.
-
-- **Queues.** Start with empty pending and deferred FIFOs of separately declared fixed capacities. Process the external input directly. Append raised events to pending in declaration order. Drain pending before returning. Follow-up events contribute effects in processing order and never replace the original result.
-- **Completion.** On entry to a final state, cancel timers and clear deferred events. Drain pending events as refusals without replay or new effects. Preserve the original input result.
-- **Deferral.** When no transition is enabled and the current state defers the event, append it to deferred and report `deferred` for an original input. Otherwise apply ordinary refusal. After each state change, following any raises, move entries no longer deferred by the destination to the pending tail in original order. Retain the others in order. Reevaluate guards at delivery.
-- **Timers.** Activation enables a modeled expiration input. Cancellation disables it. An eligible expiration clears activation before event processing. An inactive expiration is ineligible. Wall-clock scheduling belongs to the host.
-- **Runtime limits.** Require a positive fixed event budget per dispatch, including the original input. Count each event removed for processing. If work remains after the last allowed event, report `dispatch_limit`. A full queue on insertion reports `queue_overflow`. Bound effect storage by the event budget times the maximum actions per transition. Stage changes in fixed storage and on any machine error return the pre-dispatch configuration, error and no effects.
-- **Verification.** Check for repeated configurations before each internal delivery, including state, context, ordered queues, timer flags and any other data affecting the next step. Exclude emitted history and the watchdog counter so a self-raising cycle is visible. A cycle proves nontermination without the watchdog. A reachable cycle or machine error yields **FAIL**. Exhausting verifier time or memory before a conclusion yields **INCONCLUSIVE**. Only exhaustive success yields **PASS**.
