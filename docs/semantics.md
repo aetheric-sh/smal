@@ -65,7 +65,7 @@ The predecessor recorded on first discovery gives a shortest input path. An init
 
 ## Reference traces
 
-Start each file from a fresh machine and feed the rows in order. Each row records the input, result, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.
+Run [`smal replay`](cli.md#replaying-a-trace) with the machine and its trace. Each run starts from a fresh machine and processes the rows in order. Each row records the input, result, complete post-dispatch state and context, and effects for that input alone. An effect is a list beginning with the action name followed by argument values.
 
 | Trace | Behavior to preserve |
 | --- | --- |

@@ -8,6 +8,7 @@ Run `smal` for the command list or add `-h` or `--help` to any command. Use `sma
 | --- | --- |
 | [`validate FILE`](#validating-a-machine) | Check structure, expressions and semantics |
 | [`simulate FILE EVENT...`](#simulating-a-machine) | Emit one JSON object for each input |
+| [`replay FILE TRACE`](#replaying-a-trace) | Compare a saved simulation or rerun a failing input sequence |
 | [`analyze FILE`](#exploring-a-machine) | Estimate state-space and dispatch bounds |
 | [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
 | [`diagram FILE`](#mermaid-diagrams) | Render a Mermaid state diagram |
@@ -65,6 +66,35 @@ The CLI prints one JSON object per event. The third increment reaches a counter 
 ```
 
 A refusal is a completed step and the run continues. Unknown event names fail before any output with exit status 2. Validation and runtime range errors exit with status 1. A failed step emits no record and earlier successful records remain available. Effects describe host actions without executing them.
+
+## Replaying a trace
+
+Use `simulate --save-trace FILE` (or `-o FILE`) to keep a run while printing the same JSON Lines to stdout. Redirected simulator output also works.
+
+```sh
+smal simulate examples/counter/counter.smal increment reset -o build/run.jsonl
+smal replay examples/counter/counter.smal build/run.jsonl
+smal replay examples/counter/counter.smal examples/counter/trace.yaml
+```
+
+Replay starts from the initial configuration. Each row supplies the input and the expected result, state, complete context and ordered effects. A `.yaml` or `.yml` trace can contain a list of the same records. Replay checks all rows and event names before running. It prints actual observations as JSON Lines and stops at the first mismatch, reporting the step, event, field and values on stderr.
+
+A matching trace exits with 0. A mismatch or runtime failure exits with 1. An unreadable, malformed or empty trace, or an unknown input, exits with 2.
+
+## Saving a counterexample
+
+Both `check` and `verify` accept `--save-counterexample FILE`. The following example deliberately violates an invariant. Both commands exit with 1.
+
+```sh
+smal check tests/fixtures/exploration/invariant.smal --save-counterexample build/failure.json
+smal replay tests/fixtures/exploration/invariant.smal build/failure.json
+```
+
+The JSON file records the format (`smal-counterexample-v1`), machine name, ordered events and original failure reason. An empty event list means the failure occurred at initialization. A range error includes the input that triggered it.
+
+Replay requires the same machine name. It prints the recorded reason to stderr, runs the inputs through the current Python interpreter and checks the final configuration for invariant violations and deadlock. A runtime or property failure exits with 1. If the path now completes successfully, replay exits with 0. Rerun `smal verify` with the original dispatch strategy to investigate C mismatches. Replay alone neither compiles C nor checks other paths.
+
+Both save options create parent directories and replace regular files atomically. They protect the input machine and output symlinks. A failed simulation leaves an existing trace untouched. A passing or inconclusive search, or a failure without an input path, leaves an existing counterexample untouched.
 
 ## Exploring a machine
 

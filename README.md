@@ -34,6 +34,17 @@ smal simulate examples/turnstile/turnstile.smal push coin push
 
 The simulator writes one JSON object per input. It records actions for the host application to perform. A refused input leaves the machine unchanged.
 
+## Save and replay a run
+
+Capture a simulation before changing a machine, then replay it to check that the same inputs still produce the expected results.
+
+```sh
+smal simulate examples/turnstile/turnstile.smal push coin push --save-trace run.jsonl
+smal replay examples/turnstile/turnstile.smal run.jsonl
+```
+
+Replay stops at the first difference in the result, state, context or ordered actions. You can also [save and replay a counterexample](docs/cli.md#saving-a-counterexample) from `check` or `verify`.
+
 ## Check and generate a machine
 
 The [counter](examples/counter/counter.smal) has one state and a count from zero through two. Each of its three reachable configurations accepts or refuses three possible inputs. That gives the checker nine dispatches to examine.

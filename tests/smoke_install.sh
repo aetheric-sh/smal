@@ -15,7 +15,9 @@ export PATH="$work/.venv/bin:$PATH"
 
 smal --version
 smal validate counter.smal
-smal simulate counter.smal increment increment increment > trace.jsonl
+smal simulate counter.smal increment increment increment --save-trace trace.jsonl > simulation.jsonl
+smal replay counter.smal trace.jsonl > replay.jsonl
+cmp simulation.jsonl replay.jsonl
 python - <<'PY'
 import json
 from pathlib import Path

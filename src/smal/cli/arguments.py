@@ -14,3 +14,9 @@ Timeout = Annotated[
     int | None, typer.Option(min=1, metavar="SECONDS", help="Time budget after validation")
 ]
 Dispatch = Annotated[DispatchStrategy, typer.Option("--dispatch", help="C dispatch strategy.")]
+SaveCounterexample = Annotated[
+    Path | None,
+    typer.Option(
+        "--save-counterexample", metavar="FILE", help="Save a failing input path as JSON."
+    ),
+]

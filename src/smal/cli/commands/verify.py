@@ -1,6 +1,13 @@
 """Verify generated C against the reference interpreter."""
 
-from smal.cli.arguments import Configurations, Dispatch, Dispatches, MachineFile, Timeout
+from smal.cli.arguments import (
+    Configurations,
+    Dispatch,
+    Dispatches,
+    MachineFile,
+    SaveCounterexample,
+    Timeout,
+)
 from smal.cli.commands.analyze import report
 from smal.cli.commands.check import outcome
 from smal.cli.display import message, progress, summary
@@ -16,6 +23,7 @@ def run(
     max_dispatches: Dispatches = DEFAULT_DISPATCHES,
     timeout: Timeout = None,
     dispatch: Dispatch = DispatchStrategy.TABLE,
+    save_counterexample: SaveCounterexample = None,
 ) -> None:
     """Compare generated C11 and sanitized C with the reference interpreter."""
     machine = load_machine(path)
@@ -37,4 +45,4 @@ def run(
     )
     if result.status is Status.PASS:
         message("Deterministic C generation, C11 and ASan/UBSan comparisons complete", "green")
-    outcome(path, result.status, result.reason, result.trace)
+    outcome(path, result.status, result.reason, result.trace, machine.name, save_counterexample)
