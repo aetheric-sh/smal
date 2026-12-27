@@ -7,13 +7,14 @@
 - [Validate, simulate and explore](cli.md) a machine, render a Mermaid diagram or export a validation report.
 - [Generate C11](cli.md#generating-c) with table, matrix or switch dispatch. Compare each strategy with the Python interpreter using [exhaustive verification](cli.md#verifying-generated-c).
 - Use the [Python API](python.md) to inspect machines or [compose C templates](../src/smal/codegen/README.md#composing-c-templates).
+- [Render custom Jinja templates](cli.md#custom-templates) with built-in macros and local helpers.
 
 ## Under consideration
 
 These features have no scheduled release.
 
 - Evaluate an interactive simulator for inspecting state and context between events.
-- Support PlantUML, SVG, CLI template selection and optional C debug hooks.
+- Support PlantUML, SVG and optional C debug hooks.
 - Add internal events, deferral and timers in stages. Extend configuration bounds, snapshots and equivalence checks with each change.
 
 ## Proposed event semantics

@@ -5,7 +5,7 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 uv build --out-dir "$work/dist"
-cp examples/counter/counter.smal "$work/"
+cp examples/counter/counter.smal examples/templates/enums.h.j2 "$work/"
 cd "$work"
 unset PYTHONPATH
 uv venv --python "${1:-python3}" .venv
@@ -30,6 +30,9 @@ smal analyze counter.smal
 smal check counter.smal
 smal diagram counter.smal -o counter.mmd
 grep -q 'stateDiagram-v2' counter.mmd
+smal generate counter.smal -o host --template enums.h.j2 --prefix device
+printf '#include "host/enums.h"\ndevice_state_t state = DEVICE_STATE_READY;\n' > host.c
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -pedantic -fsyntax-only host.c
 for strategy in table matrix switch; do
     smal generate counter.smal --dispatch "$strategy" -o "$strategy"
     test -s "$strategy/counter.h"

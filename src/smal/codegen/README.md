@@ -69,26 +69,43 @@ Compile the generated source with `cc -std=c11 -Wall -Wextra -Werror -pedantic -
 
 ## Composing C templates
 
-Use the C package's Jinja environment to import macros from a trusted custom template.
-For example, render only the enums for a host that supplies its own machine storage.
+Use [`smal generate --template`](../../../docs/cli.md#custom-templates) or pass a tuple of template paths to `CBackend.generate`. Both use the same strict Jinja environment. Only render trusted templates.
 
 ```python
 from pathlib import Path
 
 from smal import Machine
-from smal.codegen.c import build_model
-from smal.codegen.renderer import template_environment
+from smal.codegen.c import CBackend, COptions
 from smal.core.semantics import lower
 
-machine = lower(Machine.from_file(Path("examples/counter/counter.smal")))
-model = build_model(machine)
-env = template_environment("smal.codegen.c")
-template = env.from_string("""{% import "macros/declarations.j2" as decl %}
-{% for enum in model.enums %}
-{{ decl.enum(enum) }}
-{% endfor %}""")
-print(template.render(model=model))
+machine = lower(Machine.from_file("examples/counter/counter.smal"))
+backend = CBackend(COptions(prefix="device"))
+files = backend.generate(machine, templates=(Path("examples/templates/enums.h.j2"),))
+print(files[0].content)
 ```
+
+The [example template](../../../examples/templates/enums.h.j2) imports `macros/declarations.j2` and renders every enum. For one template you can supply `filename="device_enums.h"`. Generation returns files in argument order and leaves disk writes to the caller.
+
+| Template variable | Contents |
+| --- | --- |
+| `machine` | Validated [machine IR](../core/ir.py), including the original machine name and events |
+| `model` | [C target model](c/model.py) with mapped declarations, expressions and transitions |
+| `names` | `model.names`, including the file stem, header guard and function names |
+| `types`, `symbols` | `names.types` and `names.symbols` with the selected C prefix |
+| `dispatch` | Selected strategy (`table`, `matrix` or `switch`) |
+| `source_template` | Packaged implementation template for that strategy |
+
+To wrap the standard header, use `{% include "machine.h.j2" %}`. To customize a source block while preserving the selected strategy, extend the source template and call `super()`.
+
+```jinja
+{% extends source_template %}
+{% block handlers %}
+/* Handlers for {{ machine.name }} */
+{{ super() }}
+{% endblock %}
+```
+
+The packaged implementation includes `{{ names.file_stem }}.h`. Keep the corresponding header filename when wrapping it.
 
 The public macros take explicit arguments and can be imported without `with context`.
 Nonempty declarations include a trailing newline. Use `-}}` to suppress whitespace

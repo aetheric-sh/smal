@@ -56,6 +56,16 @@ smal generate examples/counter/counter.smal -o build/counter
 
 Generation writes `counter.h` and `counter.c`. The caller owns the machine's storage. You can generate these files without a compiler.
 
+## Customize generated code
+
+Use a trusted Jinja template to generate your own files. This [example](examples/templates/enums.h.j2) imports SMAL's enum macro and writes `build/host/enums.h`.
+
+```sh
+smal generate examples/counter/counter.smal -o build/host --template examples/templates/enums.h.j2
+```
+
+See [custom templates](docs/cli.md#custom-templates) for file naming, local imports and the [built-in macros](src/smal/codegen/README.md#composing-c-templates).
+
 ## Verify generated C
 
 Install a C11 compiler with AddressSanitizer and UndefinedBehaviorSanitizer support for `verify` and full validation reports. SMAL uses `cc` by default. Set `CC=gcc` to select GCC.

@@ -1,0 +1,7 @@
+{% import "macros/declarations.j2" as decl %}
+/* {{ machine.name }} enums for the host application. */
+#pragma once
+
+{% for enum in model.enums %}
+{{ decl.enum(enum) }}
+{% endfor %}

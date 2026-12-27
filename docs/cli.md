@@ -12,7 +12,7 @@ Run `smal` for the command list or add `-h` or `--help` to any command. Use `sma
 | [`analyze FILE`](#exploring-a-machine) | Estimate state-space and dispatch bounds |
 | [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
 | [`diagram FILE`](#mermaid-diagrams) | Render a Mermaid state diagram |
-| [`generate FILE -o DIR`](#generating-c) | Write a C11 header and source file |
+| [`generate FILE -o DIR`](#generating-c) | Write the C11 pair or render custom templates |
 | [`verify FILE`](#verifying-generated-c) | Compare the interpreter against both compiled C builds |
 | [`report FILE`](#validation-reports) | Run the pipeline and report every check as text or JSON |
 
@@ -178,7 +178,28 @@ Use `-o DIR` or `--output DIR` to select the required destination. Identical fil
 
 Exit status is 0 on success, 1 for validation or C type errors and 2 for invalid arguments, output conflicts or file access errors. Diagnostics go to stderr.
 
-See the [code generation guide](../src/smal/codegen/README.md) for the in-memory Python API and packaged Jinja2 templates. Python callers can [compose custom templates from C macros](../src/smal/codegen/README.md#composing-c-templates). CLI template selection, optional debug hooks, C++ and Rust are planned extensions.
+### Custom templates
+
+Pass `--template FILE` (`-t`) to render a trusted Jinja file. SMAL renders only the templates you select. Repeat the option for multiple files. Each output takes the template basename with the final `.j2` removed. With one template, `--filename NAME` (`-n`) sets the exact output filename, including its extension.
+
+For example, save the following as `events.h.j2` to share just the event enum with a host application.
+
+```jinja
+{% import "macros/declarations.j2" as decl %}
+{% for enum in model.enums if enum.name == types.event %}
+{{ decl.enum(enum) }}
+{% endfor %}
+```
+
+```sh
+smal generate examples/counter/counter.smal -o build/host -t events.h.j2 -n counter_events.h
+```
+
+SMAL loads the selected file directly. Jinja imports, includes and parent templates resolve first from SMAL's package, then from the selected file's directory. You can keep helpers next to your templates and use the [built-in macros and template variables](../src/smal/codegen/README.md#composing-c-templates) in the same file. The current model and macro signatures differ from v0.6.6. Update older templates manually.
+
+Keep output separate from template sources. SMAL renders every file before writing. Template syntax errors, missing imports and undefined variables exit with 1. Missing template files, duplicate output names and invalid filenames exit with 2. Even with `--force`, an output cannot replace a selected input template.
+
+**Use only templates you trust.** Jinja runs in the SMAL process without a sandbox. Compile and test custom output separately. `verify` and `report` check the packaged C implementations.
 
 ## Verifying generated C
 
