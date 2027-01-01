@@ -362,7 +362,9 @@ def test_table_target_defect():
 
 
 @COMPILER
-def test_table_late_failure():
+@pytest.mark.parametrize("strategy", DispatchStrategy)
+@pytest.mark.parametrize("level", ["off", "full"])
+def test_late_failure(strategy, level):
     """Discard staged context and prior effects when a later argument exceeds its range."""
     machine = lower(
         Machine.from_yaml("""
@@ -387,7 +389,12 @@ states:
 """),
         search_limit=1,
     )
-    result = verify(machine)
+    seen = []
+    with pytest.raises(RangeError) as caught:
+        list(simulate(machine, ["pay"], observer=seen.append))
+    assert seen[0].error is caught.value and seen[0].step is None and not seen[0].changes
+    assert caught.value.span == machine.transitions[0].actions[1].args[0].span
+    result = verify(machine, backend=CBackend(COptions(dispatch=strategy, trace=level)))
     assert result.status is Status.FAIL
     assert result.trace == ("pay",)
     assert result.reference.range_error

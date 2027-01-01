@@ -12,6 +12,7 @@ from smal.cli.arguments import Dispatch, MachineFile
 from smal.cli.loading import load_machine
 from smal.codegen import GeneratedFile
 from smal.codegen.c import CBackend, COptions, CTypeError, DispatchStrategy
+from smal.debug.format import Level
 
 
 def _write(
@@ -58,6 +59,7 @@ def run(
         str | None, typer.Option(metavar="NAME", help="Override the C symbol prefix only")
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace differing output files")] = False,
+    trace: Level = Level.OFF,
     dispatch: Dispatch = DispatchStrategy.TABLE,
     template: Annotated[
         list[Path] | None,
@@ -80,7 +82,7 @@ def run(
 ) -> None:
     """Generate C11 files or render custom Jinja templates."""
     try:
-        options = COptions(prefix=prefix, dispatch=dispatch)
+        options = COptions(prefix=prefix, dispatch=dispatch, trace=trace)
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="--prefix") from error
     machine = load_machine(path)

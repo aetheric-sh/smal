@@ -1,0 +1,26 @@
+{% set p = names.prefix %}
+#include <stddef.h>
+
+typedef struct {
+    void (*write)(void *, const uint8_t *, size_t);
+    void *user;
+    uint64_t sequence;
+} {{ p }}_trace;
+
+typedef struct {
+    uint8_t bytes[{{ wire.capacity }}];
+    size_t size;
+} {{ p }}_frame;
+
+typedef struct {
+    {{ p }}_frame *slots;
+    size_t capacity, head, count;
+    uint64_t overwritten;
+} {{ p }}_ring;
+
+void {{ p }}_ring_write(void *user, const uint8_t *bytes, size_t size);
+void {{ p }}_start({{ p }}_trace *trace, const {{ names.machine_type }} *machine, uint64_t ticks_per_second);
+void {{ p }}_checkpoint({{ p }}_trace *trace, const {{ names.machine_type }} *machine);
+void {{ p }}_end({{ p }}_trace *trace);
+{{ types.step }} {{ names.functions.dispatch }}_traced({{ names.machine_type }} *machine, {{ types.event }} event, {{ p }}_trace *trace);
+

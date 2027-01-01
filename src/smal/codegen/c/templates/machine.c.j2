@@ -6,11 +6,18 @@
 #include <stddef.h>
 
 {{ machine_api.init(model) -}}
+{% if model.trace %}
+{% include "trace.c.j2" %}
+{% endif %}
 {% block handlers %}
 {{ switch.handlers(model) -}}
 {% endblock %}
 
+{% if model.trace %}
+static {{ types.step }} {{ names.prefix }}_run({{ names.machine_type }} *machine, {{ types.event }} event, {{ names.prefix }}_log *log)
+{% else %}
 {{ types.step }} {{ names.functions.dispatch }}({{ names.machine_type }} *machine, {{ types.event }} event)
+{% endif %}
 {
     if (machine == NULL) {
         return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_NULL_MACHINE }} };
@@ -26,3 +33,6 @@
 {{ switch.dispatch(model) -}}
 {% endblock %}
 }
+{% if model.trace %}
+{% include "publish.c.j2" %}
+{% endif %}

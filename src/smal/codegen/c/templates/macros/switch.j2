@@ -4,7 +4,7 @@
 {% set symbols = model.names.symbols %}
 {% for state in model.states if state.handler %}
 
-static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {{ types.event }} event)
+static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {{ types.event }} event{% if model.trace %}, {{ names.prefix }}_log *log{% endif %})
 {
     switch (event) {
 {% for case in state.cases %}
@@ -39,7 +39,7 @@ static {{ types.step }} {{ state.handler }}({{ names.machine_type }} *machine, {
 {% for state in model.states %}
     case {{ state.name }}:
 {% if state.handler %}
-        return {{ state.handler }}(machine, event);
+        return {{ state.handler }}(machine, event{% if model.trace %}, log{% endif %});
 {% else %}
         return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
 {% endif %}

@@ -81,6 +81,7 @@ class CModel:
     actions: tuple[CAction, ...]
     max_effects: int
     effect_count_type: str
+    trace: int
 
     @property
     def payloads(self) -> tuple[CAction, ...]:
@@ -127,7 +128,8 @@ def build_model(machine: MachineIR, options: COptions | None = None) -> CModel:
     options = options or COptions()
     names = map_identifiers(machine, options)
     types = map_types(machine, names)
-    blocks = emit_statements(machine, names, types)
+    trace = options.trace.code
+    blocks = emit_statements(machine, names, types, trace=trace)
     enums = [
         CEnum(names.types["state"], tuple(names.states.values())),
         CEnum(names.types["event"], tuple(names.events.values())),
@@ -191,7 +193,8 @@ def build_model(machine: MachineIR, options: COptions | None = None) -> CModel:
         context_checks=tuple(checks),
         initial_state=names.states[machine.initial],
         states=_states(machine, names, blocks),
-        table=emit_table(machine, names, types)
+        trace=trace,
+        table=emit_table(machine, names, types, full=trace == 3)
         if options.dispatch == DispatchStrategy.TABLE
         else None,
         actions=actions,

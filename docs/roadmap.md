@@ -3,6 +3,7 @@
 ## Available today
 
 - [Capture and replay](cli.md#replaying-a-trace) simulations, example traces and failing input sequences.
+- [Inspect simulations and compare device captures](../src/smal/debug/README.md) using opt-in C tracing.
 - Define [machines](language.md) with bounded context, constants, guards, simultaneous updates, ordered actions, invariants and final states.
 - [Validate, simulate and explore](cli.md) a machine, render a Mermaid diagram or export a validation report.
 - [Generate C11](cli.md#generating-c) with table, matrix or switch dispatch. Compare each strategy with the Python interpreter using [exhaustive verification](cli.md#verifying-generated-c).
@@ -13,8 +14,7 @@
 
 These features have no scheduled release.
 
-- Evaluate an interactive simulator for inspecting state and context between events.
-- Support PlantUML, SVG and optional C debug hooks.
+- Support PlantUML and SVG.
 - Add internal events, deferral and timers in stages. Extend configuration bounds, snapshots and equivalence checks with each change.
 
 ## Proposed event semantics

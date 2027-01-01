@@ -8,6 +8,7 @@ from smal.codegen.c.model import build_model
 from smal.codegen.c.options import COptions, DispatchStrategy
 from smal.codegen.renderer import render_custom, template_environment
 from smal.core.ir import MachineIR
+from smal.debug.format import layout
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,7 @@ class CBackend:
             DispatchStrategy.SWITCH: "machine.c.j2",
         }[self.options.dispatch]
         context = dict(
+            wire=layout(machine, self.options.trace) if model.trace else None,
             model=model,
             names=names,
             types=names.types,

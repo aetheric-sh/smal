@@ -14,28 +14,34 @@ static bool {{ name }}(const {{ names.machine_type }} *machine)
 {% endfor %}
 {% for name, body in model.table.updates %}
 
-static bool {{ name }}(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next)
+static bool {{ name }}(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next{% if model.trace == 3 %}, uint64_t *site{% endif %})
 {
     (void)machine;
     (void)next;
+{% if model.trace == 3 %}
+    (void)site;
+{% endif %}
 {{ body | indent(4, true) }}
     return true;
 }
 {% endfor %}
 {% for name, body in model.table.effects %}
 
-static bool {{ name }}(const {{ names.machine_type }} *next, {{ types.effect }} *effect)
+static bool {{ name }}(const {{ names.machine_type }} *next, {{ types.effect }} *effect{% if model.trace == 3 %}, uint64_t *site{% endif %})
 {
     (void)next;
+{% if model.trace == 3 %}
+    (void)site;
+{% endif %}
 {{ body | indent(4, true) }}
     return true;
 }
 {% endfor %}
 
 typedef bool (*{{ names.callback_types.guard }})(const {{ names.machine_type }} *machine);
-typedef bool (*{{ names.callback_types.update }})(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next);
+typedef bool (*{{ names.callback_types.update }})(const {{ names.machine_type }} *machine, {{ names.machine_type }} *next{% if model.trace == 3 %}, uint64_t *site{% endif %});
 {% if model.max_effects %}
-typedef bool (*{{ names.callback_types.effect }})(const {{ names.machine_type }} *next, {{ types.effect }} *effect);
+typedef bool (*{{ names.callback_types.effect }})(const {{ names.machine_type }} *next, {{ types.effect }} *effect{% if model.trace == 3 %}, uint64_t *site{% endif %});
 {% endif %}
 
 typedef struct {{ names.prefix }}_transition {
@@ -82,19 +88,23 @@ static const {{ names.transition_type }} {{ names.prefix }}_transitions[] = {
         if (row->source != machine->state || row->event != event) {
             continue;
         }
+{% if model.trace %}
+        if (!{{ names.prefix }}_observe(log, i, row->guard == NULL || row->guard(machine))) {
+{% else %}
         if (row->guard != NULL && !row->guard(machine)) {
+{% endif %}
             continue;
         }
 
         {{ names.machine_type }} next = *machine;
         next.state = row->target;
         {{ types.step }} step = { .result = {{ symbols.ACCEPTED }} };
-        if (row->update != NULL && !row->update(machine, &next)) {
+        if (row->update != NULL && !row->update(machine, &next{% if model.trace == 3 %}, &log->site{% endif %})) {
             return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_RANGE }} };
         }
 {% if model.max_effects %}
         for (size_t j = 0; j < row->effect_count; ++j) {
-            if (!row->effects[j](&next, &step.effects[j])) {
+            if (!row->effects[j](&next, &step.effects[j]{% if model.trace == 3 %}, &log->site{% endif %})) {
                 return ({{ types.step }}){ .result = {{ symbols.ERROR }}, .error = {{ symbols.ERROR_RANGE }} };
             }
         }

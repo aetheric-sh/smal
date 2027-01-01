@@ -11,8 +11,8 @@ from ruamel.yaml.error import YAMLError
 
 from smal.cli import display
 from smal.cli.output import write_output
-from smal.core.interpreter import Step
 from smal.core.ir import MachineIR, Value
+from smal.debug.compare import record as record
 
 
 class Observation(BaseModel):
@@ -42,17 +42,6 @@ class Counterexample(BaseModel):
     machine: str
     events: list[str]
     reason: str
-
-
-def record(step: Step) -> dict:
-    """Return the public JSON representation of a completed step."""
-    return {
-        "input": step.event,
-        "result": step.result,
-        "state": step.configuration.state,
-        "context": dict(step.configuration.context),
-        "effects": [[effect.name, *effect.args] for effect in step.effects],
-    }
 
 
 def validate_events(machine: MachineIR, events: list[str]) -> None:

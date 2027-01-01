@@ -125,6 +125,9 @@ def map_identifiers(machine: MachineIR, options: COptions | None = None) -> CIde
     machine_type = public.claim(f"{prefix}_t")
     types = {key: public.claim(f"{prefix}_{key}_t") for key in _TYPES}
     functions = {key: public.claim(f"{prefix}_{key}") for key in ("init", "dispatch")}
+    if options and options.trace.code:
+        # A state named Traced would otherwise take the public entry point.
+        public.claim(f"{prefix}_dispatch_traced")
     symbols = {key: public.claim(upper + key) for key in _SYMBOLS}
     enums = sorted((b for b in machine.context if b.domain.members), key=lambda b: b.name)
     enum_types = {b.name: public.claim(f"{prefix}_{_stem(b.name)}_t") for b in enums}

@@ -1,1 +1,1 @@
-"""Reserved for SMAL execution debugging."""
+"""Simulation inspection and offline device comparison."""

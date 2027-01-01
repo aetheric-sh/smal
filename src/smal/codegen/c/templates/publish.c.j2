@@ -1,0 +1,59 @@
+{% set p = names.prefix %}
+
+{{ types.step }} {{ names.functions.dispatch }}({{ names.machine_type }} *machine, {{ types.event }} event)
+{
+    {{ p }}_log log = {0};
+    return {{ p }}_run(machine, event, &log);
+}
+
+{{ types.step }} {{ names.functions.dispatch }}_traced({{ names.machine_type }} *machine, {{ types.event }} event, {{ p }}_trace *trace)
+{
+    {{ p }}_log log = {0};
+    if (machine == NULL) return {{ p }}_run(machine, event, &log);
+    const {{ names.machine_type }} before = *machine;
+    {{ types.step }} step = {{ p }}_run(machine, event, &log);
+    {{ p }}_frame f = { .size = {{ wire.envelope }} };
+{% set fields = dict(input="event", source="before.state", state="machine->state",
+                     result="step.result", selected="log.selected") %}
+{% for field in wire.step_fields %}
+    {{ p }}_put(&f, {{ fields[field] }});
+{% endfor %}
+{% if model.trace >= 2 %}
+    uint64_t changes = 0;
+{% for field in model.context %}
+    changes += before.context.{{ field.name }} != machine->context.{{ field.name }};
+{% endfor %}
+    {{ p }}_put(&f, changes);
+{% for field in model.context %}
+    if (before.context.{{ field.name }} != machine->context.{{ field.name }}) {
+        {{ p }}_put(&f, {{ loop.index0 }});
+        {{ p }}_put(&f, (uint64_t)machine->context.{{ field.name }});
+    }
+{% endfor %}
+{% endif %}
+{% if model.trace == 3 %}
+    {{ p }}_put(&f, step.error);
+    {{ p }}_put(&f, step.error == {{ symbols.ERROR_RANGE }} ? log.site : 0);
+    {{ p }}_put(&f, log.count);
+    for (uint64_t i = 0; i < log.count; ++i) {{ p }}_put(&f, log.guards[i]);
+    {{ p }}_put(&f, step.effect_count);
+{% if model.max_effects %}
+    for (size_t i = 0; i < step.effect_count; ++i) {
+        const {{ types.effect }} *effect = &step.effects[i];
+        {{ p }}_put(&f, effect->action);
+        switch (effect->action) {
+{% for action in model.payloads %}
+        case {{ action.tag }}:
+{% for param in action.parameters %}
+            {{ p }}_put(&f, (uint64_t)effect->args.{{ action.field }}.{{ param.name }});
+{% endfor %}
+            break;
+{% endfor %}
+        default: break;
+        }
+    }
+{% endif %}
+{% endif %}
+    {{ p }}_publish(trace, &f, {{ wire.kind.STEP.value }});
+    return step;
+}

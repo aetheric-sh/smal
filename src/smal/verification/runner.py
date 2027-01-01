@@ -126,7 +126,7 @@ def _compare(
                 )
             for i, vector in enumerate(batch, 1):
                 actual = lines[i] if i < len(lines) else "no output"
-                if actual != vector.expected:
+                if not harness.matches(vector, actual):
                     progress.compared[phase] += i - 1
                     trace = (*reference.trace_to(vector.before), vector.event)
                     reason = (
@@ -189,7 +189,9 @@ def _build_and_compare(
         progress.passed.add(phase)
         programs[label] = program
     progress.active = TargetCheck.COMPARE
-    return _compare(reference, Harness(machine), programs, progress, deadline)
+    return _compare(
+        reference, Harness(machine, backend.options.trace), programs, progress, deadline
+    )
 
 
 def verify(

@@ -5,11 +5,11 @@
 {% set types = model.names.types %}
 {% set symbols = model.names.symbols %}
 
-typedef {{ types.step }} (*{{ names.callback_types.handler }})({{ names.machine_type }} *machine);
+typedef {{ types.step }} (*{{ names.callback_types.handler }})({{ names.machine_type }} *machine{% if model.trace %}, {{ names.prefix }}_log *log{% endif %});
 {% for state in model.states %}
 {% for case in state.cases %}
 
-static {{ types.step }} {{ case.handler }}({{ names.machine_type }} *machine)
+static {{ types.step }} {{ case.handler }}({{ names.machine_type }} *machine{% if model.trace %}, {{ names.prefix }}_log *log{% endif %})
 {
 {% for block in case.blocks %}
 {{ block | indent(4, true) }}
@@ -38,5 +38,5 @@ static {{ types.step }} {{ case.handler }}({{ names.machine_type }} *machine)
     if (handler == NULL) {
         return ({{ types.step }}){ .result = {{ symbols.REFUSED }} };
     }
-    return handler(machine);
+    return handler(machine{% if model.trace %}, log{% endif %});
 {% endmacro %}

@@ -1,7 +1,7 @@
 """Pure reference execution of validated SMAL machines."""
 
 import operator
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -124,42 +124,87 @@ def initial_configuration(machine: MachineIR) -> Configuration:
     return Configuration(machine.initial, tuple((b.name, b.initial) for b in machine.context))
 
 
-def dispatch(machine: MachineIR, configuration: Configuration, event: str) -> Step:
-    """Apply one declared input to a configuration produced by this machine."""
+@dataclass(frozen=True, slots=True)
+class Observation:
+    """One attempted dispatch. Transition IDs index MachineIR.transitions."""
+
+    before: Configuration
+    event: str
+    guards: tuple[tuple[int, bool], ...]
+    selected: int | None
+    step: Step | None
+    error: RangeError | None = None
+
+    @property
+    def changes(self) -> tuple[tuple[str, Value], ...]:
+        """Return only committed changes in declaration order."""
+        if self.step is None:
+            return ()
+        old = dict(self.before.context)
+        return tuple((k, v) for k, v in self.step.configuration.context if old[k] != v)
+
+
+Observer = Callable[[Observation], None]
+
+
+def dispatch(
+    machine: MachineIR,
+    configuration: Configuration,
+    event: str,
+    *,
+    observer: Observer | None = None,
+) -> Step:
+    """Apply one declared input and optionally publish a single observation."""
     if event not in machine.events:
         raise ValueError(f"Unknown event {event!r}")
     before = dict(configuration.context)
-    for transition in machine.transitions:
+    guards = []
+    for index, transition in enumerate(machine.transitions):
         if transition.source != configuration.state or transition.event != event:
             continue
-        if not _evaluate(transition.guard, before):
+        passed = bool(_evaluate(transition.guard, before))
+        if observer is not None:
+            guards.append((index, passed))
+        if not passed:
             continue
+        try:
+            # Keep all staged data local until every assignment and argument is safe.
+            after = before.copy()
+            variables = {binding.name: binding for binding in machine.context}
+            for name, expr in transition.updates:
+                after[name] = _checked(variables[name], expr, before)
 
-        # Keep all staged data local until every assignment and argument is safe.
-        after = before.copy()
-        variables = {binding.name: binding for binding in machine.context}
-        for name, expr in transition.updates:
-            after[name] = _checked(variables[name], expr, before)
+            actions = {action.name: action for action in machine.actions}
+            effects = []
+            for call in transition.actions:
+                params = actions[call.name].params
+                args = tuple(
+                    _checked(param, expr, after)
+                    for param, expr in zip(params, call.args, strict=True)
+                )
+                effects.append(Effect(call.name, args))
+            next_configuration = Configuration(transition.target, tuple(after.items()))
+        except RangeError as error:
+            if observer is not None:
+                observer(Observation(configuration, event, tuple(guards), index, None, error))
+            raise
+        step = Step(event, Result.ACCEPTED, next_configuration, tuple(effects))
+        if observer is not None:
+            observer(Observation(configuration, event, tuple(guards), index, step))
+        return step
 
-        actions = {action.name: action for action in machine.actions}
-        effects = []
-        for call in transition.actions:
-            params = actions[call.name].params
-            args = tuple(
-                _checked(param, expr, after) for param, expr in zip(params, call.args, strict=True)
-            )
-            effects.append(Effect(call.name, args))
-        next_configuration = Configuration(transition.target, tuple(after.items()))
-        return Step(event, Result.ACCEPTED, next_configuration, tuple(effects))
-
-    # Validated final states have no outgoing transitions.
-    return Step(event, Result.REFUSED, configuration)
+    step = Step(event, Result.REFUSED, configuration)
+    if observer is not None:
+        observer(Observation(configuration, event, tuple(guards), None, step))
+    return step
 
 
-def simulate(machine: MachineIR, events: Iterable[str]) -> Iterator[Step]:
+def simulate(
+    machine: MachineIR, events: Iterable[str], *, observer: Observer | None = None
+) -> Iterator[Step]:
     """Yield a fresh run in input order, including refusals."""
     configuration = initial_configuration(machine)
     for event in events:
-        step = dispatch(machine, configuration, event)
+        step = dispatch(machine, configuration, event, observer=observer)
         configuration = step.configuration
         yield step

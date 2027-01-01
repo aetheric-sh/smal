@@ -14,6 +14,7 @@ from smal.cli.display import message, progress, summary
 from smal.cli.loading import load_machine
 from smal.codegen.c import CBackend, COptions, DispatchStrategy
 from smal.core.exploration import DEFAULT_CONFIGURATIONS, DEFAULT_DISPATCHES, Status, estimate
+from smal.debug.format import Level
 from smal.verification import verify
 
 
@@ -22,6 +23,7 @@ def run(
     max_configurations: Configurations = DEFAULT_CONFIGURATIONS,
     max_dispatches: Dispatches = DEFAULT_DISPATCHES,
     timeout: Timeout = None,
+    trace: Level = Level.OFF,
     dispatch: Dispatch = DispatchStrategy.TABLE,
     save_counterexample: SaveCounterexample = None,
 ) -> None:
@@ -31,7 +33,7 @@ def run(
     with progress("Checking reference behavior and verifying generated C"):
         result = verify(
             machine,
-            backend=CBackend(COptions(dispatch=dispatch)),
+            backend=CBackend(COptions(dispatch=dispatch, trace=trace)),
             max_configurations=max_configurations,
             max_dispatches=max_dispatches,
             timeout=timeout,

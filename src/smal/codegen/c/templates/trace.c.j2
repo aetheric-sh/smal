@@ -1,0 +1,89 @@
+{% set p = names.prefix %}
+#include <string.h>
+
+typedef struct {
+    uint64_t selected;
+{% if model.trace == 3 %}
+    uint64_t site, count, guards[{{ wire.guards }}];
+{% endif %}
+} {{ p }}_log;
+
+static bool {{ p }}_observe({{ p }}_log *log, uint64_t id, bool passed)
+{
+{% if model.trace == 3 %}
+    log->guards[log->count++] = 2 * id + passed;
+{% endif %}
+    if (passed) log->selected = id + 1;
+    return passed;
+}
+
+void {{ p }}_ring_write(void *user, const uint8_t *bytes, size_t size)
+{
+    {{ p }}_ring *ring = user;
+    if (!ring->capacity || size > sizeof ring->slots[0].bytes) {
+        ++ring->overwritten;
+        return;
+    }
+    if (ring->count == ring->capacity) {
+        ring->head = (ring->head + 1) % ring->capacity;
+        --ring->count;
+        ++ring->overwritten;
+    }
+    {{ p }}_frame *slot = &ring->slots[(ring->head + ring->count++) % ring->capacity];
+    memcpy(slot->bytes, bytes, size);
+    slot->size = size;
+}
+
+static void {{ p }}_put({{ p }}_frame *frame, uint64_t value)
+{
+    for (unsigned i = 0; i < {{ wire.word }}; ++i) {
+        frame->bytes[frame->size++] = (uint8_t)value;
+        value >>= 8;
+    }
+}
+
+static void {{ p }}_publish({{ p }}_trace *trace, {{ p }}_frame *frame, uint64_t kind)
+{
+    size_t size = frame->size;
+    frame->size = 0;
+    {{ p }}_put(frame, size);
+    {{ p }}_put(frame, kind);
+    {{ p }}_put(frame, trace->sequence++);
+    trace->write(trace->user, frame->bytes, size);
+}
+
+static void {{ p }}_snapshot({{ p }}_frame *frame, const {{ names.machine_type }} *machine)
+{
+    {{ p }}_put(frame, machine->state);
+{% for field in model.context %}
+    {{ p }}_put(frame, (uint64_t)machine->context.{{ field.name }});
+{% endfor %}
+}
+
+void {{ p }}_start({{ p }}_trace *trace, const {{ names.machine_type }} *machine, uint64_t ticks_per_second)
+{
+    {{ p }}_frame f = { .size = {{ wire.envelope }} };
+    trace->sequence = 0;
+    {{ p }}_put(&f, UINT64_C({{ wire.magic }}));
+    {{ p }}_put(&f, {{ wire.version }});
+    {{ p }}_put(&f, {{ wire.level }});
+{% for word in wire.digest %}
+    {{ p }}_put(&f, UINT64_C({{ word }}));
+{% endfor %}
+    {{ p }}_put(&f, ticks_per_second);
+    {{ p }}_snapshot(&f, machine);
+    {{ p }}_publish(trace, &f, {{ wire.kind.START.value }});
+}
+
+void {{ p }}_checkpoint({{ p }}_trace *trace, const {{ names.machine_type }} *machine)
+{
+    {{ p }}_frame f = { .size = {{ wire.envelope }} };
+    {{ p }}_snapshot(&f, machine);
+    {{ p }}_publish(trace, &f, {{ wire.kind.CHECKPOINT.value }});
+}
+
+void {{ p }}_end({{ p }}_trace *trace)
+{
+    {{ p }}_frame f = { .size = {{ wire.envelope }} };
+    {{ p }}_publish(trace, &f, {{ wire.kind.END.value }});
+}

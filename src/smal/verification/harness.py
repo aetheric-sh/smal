@@ -7,6 +7,9 @@ from smal.codegen.c import COptions, build_model
 from smal.codegen.renderer import template_environment
 from smal.core.interpreter import Configuration, RangeError, dispatch, initial_configuration
 from smal.core.ir import Binding, MachineIR, Value
+from smal.debug.capture import frame
+from smal.debug.compare import reference
+from smal.debug.format import Kind, Level
 
 
 def render_probe(machine: MachineIR, directory: Path, options: COptions) -> Path:
@@ -40,13 +43,15 @@ class Vector:
     event: str
     request: str
     expected: str
+    observation: dict | None = None
 
 
 class Harness:
     """Encode inputs and independently predict the complete output of each probe."""
 
-    def __init__(self, machine: MachineIR):
+    def __init__(self, machine: MachineIR, level: Level = Level.OFF):
         """Use the same sorted state and event tables as the public name mapper."""
+        self.level = level
         self.machine = machine
         self.states = {name: i for i, name in enumerate(sorted(machine.states))}
         self.events = {name: i for i, name in enumerate(sorted(machine.events))}
@@ -61,8 +66,14 @@ class Harness:
         """Include refused inputs and check rollback on range errors."""
         context = self._context(before)
         request = f"{self.states[before.state]} {self.events[event]}{context}\n"
+        observations = []
         try:
-            step = dispatch(self.machine, before, event)
+            step = dispatch(
+                self.machine,
+                before,
+                event,
+                observer=observations.append if self.level != Level.OFF else None,
+            )
         except RangeError:
             expected = f"{before.state}{context} error range 0"
         else:
@@ -70,4 +81,25 @@ class Harness:
             expected = f"{after.state}{self._context(after)} {step.result} none {len(step.effects)}"
             for effect in step.effects:
                 expected += f" {effect.name}" + _values(self.params[effect.name], effect.args)
-        return Vector(before, event, request, expected)
+        return Vector(
+            before,
+            event,
+            request,
+            expected,
+            reference(self.machine, observations[0], self.level) if observations else None,
+        )
+
+    def matches(self, vector: Vector, actual: str) -> bool:
+        """Check the callback independently of the public dispatch result."""
+        if vector.observation is not None:
+            encoded, _, actual = actual.partition(" ")
+            try:
+                data = bytes.fromhex(encoded)
+                kind, seq, reader, end = frame(data)
+                if kind != Kind.STEP or seq or end != len(data):
+                    return False
+                if reader.step(self.machine, self.level) != vector.observation or reader.words:
+                    return False
+            except ValueError:
+                return False
+        return actual == vector.expected

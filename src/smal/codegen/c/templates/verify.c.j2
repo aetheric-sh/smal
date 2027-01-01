@@ -23,6 +23,14 @@ static void snapshot(const {{ n.machine_type }} *m)
 {% endfor %}
 }
 
+{% if model.trace %}
+static void observe(void *user, const uint8_t *bytes, size_t size)
+{
+    (void)user;
+    for (size_t i = 0; i < size; ++i) printf("%02x", (unsigned)bytes[i]);
+    putchar(' ');
+}
+{% endif %}
 int main(void)
 {
     static const {{ n.types.state }} states[] = { {{ n.states.values() | join(', ') }} };
@@ -52,7 +60,12 @@ int main(void)
             m.context.{{ field.name }} = ({{ field.type }})value;
         }
 {% endfor %}
+{% if model.trace %}
+        {{ n.prefix }}_trace trace = { .write = observe };
+        const {{ n.types.step }} step = {{ n.functions.dispatch }}_traced(&m, events[event], &trace);
+{% else %}
         const {{ n.types.step }} step = {{ n.functions.dispatch }}(&m, events[event]);
+{% endif %}
         snapshot(&m);
         switch (step.result) {
 {% for key in ['ACCEPTED', 'REFUSED', 'ERROR'] %}

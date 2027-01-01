@@ -27,4 +27,7 @@
 
 {{ machine_api.step_result(model) }}
 {{ machine_api.public_api(model) }}
+{% if model.trace %}
+{% include "trace.h.j2" %}
+{% endif %}
 #endif /* {{ names.header_guard }} */

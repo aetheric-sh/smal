@@ -9,6 +9,7 @@ import typer
 from smal.cli.commands import (
     analyze,
     check,
+    debug,
     diagram,
     generate,
     replay,
@@ -46,6 +47,9 @@ def root(
 
 app.command("validate")(validate.run)
 app.command("simulate")(simulate.run)
+app.command("debug")(debug.run)
+app.command("decode")(debug.inspect)
+app.command("compare")(debug.check)
 app.command("replay")(replay.run)
 app.command("analyze")(analyze.run)
 app.command("check")(check.run)

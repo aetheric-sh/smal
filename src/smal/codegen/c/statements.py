@@ -11,15 +11,23 @@ from smal.core.ir import Binding, Call, Expression, MachineIR, Transition
 
 class _Emitter:
     def __init__(
-        self, machine: MachineIR, names: CIdentifiers, types: CTypes, *, callbacks: bool = False
+        self,
+        machine: MachineIR,
+        names: CIdentifiers,
+        types: CTypes,
+        *,
+        callbacks: bool = False,
+        trace: int = 0,
     ) -> None:
         """Reuse the declaration lookups across every transition."""
+        self.trace = trace
         self.names = names
         self.types = types
         self.variables = {binding.name: binding for binding in machine.context}
         self.actions = {action.name: action for action in machine.actions}
         self.step_type = names.types["step"]
         self.next = "next->context" if callbacks else "next.context"
+        self.site = "++*site;" if callbacks else "++log->site;"
         self.range_error = (
             "return false;"
             if callbacks
@@ -71,6 +79,8 @@ class _Emitter:
         names = self.names
         lines = []
         for name, expression in transition.updates:
+            if self.trace == 3:
+                lines.append(self.site)
             lines.extend(
                 self.assignment(
                     f"{self.next}.{names.context_fields[name]}",
@@ -93,6 +103,8 @@ class _Emitter:
         args = f"{destination}args.{names.action_fields[call.name]}"
         params = self.actions[call.name].params
         for param, expr, plan in zip(params, call.args, arguments, strict=True):
+            if self.trace == 3:
+                lines.append(self.site)
             lines.extend(
                 self.assignment(
                     f"{args}.{names.parameters[call.name][param.name]}",
@@ -114,9 +126,11 @@ class _Emitter:
             lines.append(f"step.effect_count = {len(transition.actions)}u;")
         return lines
 
-    def transition(self, transition: Transition, plan: TransitionTypes) -> str:
+    def transition(self, transition: Transition, plan: TransitionTypes, index: int) -> str:
         names = self.names
         guard = emit_expression(transition.guard, plan.guard, names)
+        if self.trace:
+            guard = f"{names.prefix}_observe(log, {index}u, {guard})"
         lines = [
             f"{names.machine_type} next = *machine;",
             f"next.state = {names.states[transition.target]};",
@@ -129,16 +143,20 @@ class _Emitter:
         return f"if ({guard}) {{\n" + indent("\n".join(lines), "    ") + "\n}"
 
 
-def emit_statements(machine: MachineIR, names: CIdentifiers, types: CTypes) -> tuple[str, ...]:
+def emit_statements(
+    machine: MachineIR, names: CIdentifiers, types: CTypes, *, trace: int = 0
+) -> tuple[str, ...]:
     """Return one guarded block per IR transition in canonical order.
 
     The enclosing dispatcher selects the state and event and returns refusal
     only after all matching blocks fall through.
     """
-    emitter = _Emitter(machine, names, types)
+    emitter = _Emitter(machine, names, types, trace=trace)
     return tuple(
-        emitter.transition(transition, plan)
-        for transition, plan in zip(machine.transitions, types.transitions, strict=True)
+        emitter.transition(transition, plan, index)
+        for index, (transition, plan) in enumerate(
+            zip(machine.transitions, types.transitions, strict=True)
+        )
     )
 
 
@@ -164,9 +182,11 @@ class CTable:
     effects: tuple[tuple[str, str], ...]
 
 
-def emit_table(machine: MachineIR, names: CIdentifiers, types: CTypes) -> CTable:
+def emit_table(
+    machine: MachineIR, names: CIdentifiers, types: CTypes, *, full: bool = False
+) -> CTable:
     """Intern callbacks by emitted body so only identical typed operations are shared."""
-    emitter = _Emitter(machine, names, types, callbacks=True)
+    emitter = _Emitter(machine, names, types, callbacks=True, trace=3 if full else 0)
     callbacks = CallbackNames(names)
     guards: dict[str, str] = {}
     updates: dict[str, str] = {}

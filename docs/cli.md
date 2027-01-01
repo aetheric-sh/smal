@@ -8,6 +8,9 @@ Run `smal` for the command list or add `-h` or `--help` to any command. Use `sma
 | --- | --- |
 | [`validate FILE`](#validating-a-machine) | Check structure, expressions and semantics |
 | [`simulate FILE EVENT...`](#simulating-a-machine) | Emit one JSON object for each input |
+| [`debug FILE`](../src/smal/debug/README.md) | Step through saved inputs, explain dispatches and save branches |
+| [`decode FILE CAPTURE`](../src/smal/debug/FORMAT.md) | Decode a binary capture as JSON |
+| [`compare FILE CAPTURE`](../src/smal/debug/README.md#find-the-first-difference) | Locate the first device divergence or report incomplete evidence |
 | [`replay FILE TRACE`](#replaying-a-trace) | Compare a saved simulation or rerun a failing input sequence |
 | [`analyze FILE`](#exploring-a-machine) | Estimate state-space and dispatch bounds |
 | [`check FILE`](#exploring-a-machine) | Explore reachable configurations and check properties |
@@ -142,6 +145,8 @@ stateDiagram-v2
 The incoming `[*]` arrow selects the initial state. Each final state has an outgoing arrow to `[*]`. An omitted target becomes a self-transition. Labels show the event, an optional guard in brackets, then any updates and action calls after `/`. Updates happen simultaneously, followed by actions in declaration order on the transition. Guard names, constants and `else` retain their original spelling.
 
 ## Generating C
+
+Use `--trace transitions`, `--trace context` or `--trace full` with `generate` and `verify` for [device tracing](../src/smal/debug/README.md#capture-firmware-behavior). Tracing defaults to off.
 
 Generate an allocation-free C11 machine with caller-owned storage. Dispatch defaults to `table`, with one read-only record per transition.
 

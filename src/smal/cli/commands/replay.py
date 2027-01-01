@@ -19,6 +19,7 @@ from smal.core.interpreter import (
     violated_invariant,
 )
 from smal.core.ir import MachineIR
+from smal.debug.compare import difference
 
 
 def _check_endpoint(machine: MachineIR, current: Configuration) -> None:
@@ -60,15 +61,12 @@ def run(
             actual = traces.record(step)
             print(json.dumps(actual))
             if isinstance(saved, list):
-                for field, expected in saved[number - 1].model_dump().items():
-                    # JSON distinguishes true from 1, unlike Python equality.
-                    before = json.dumps(expected, sort_keys=True)
-                    after = json.dumps(actual[field], sort_keys=True)
-                    if before != after:
-                        display.error(
-                            f"Step {number} ({step.event}), {field}: expected {before}, got {after}"
-                        )
-                        raise typer.Exit(1)
+                if diff := difference(saved[number - 1].model_dump(), actual):
+                    field, before, after = diff
+                    display.error(
+                        f"Step {number} ({step.event}), {field}: expected {before}, got {after}"
+                    )
+                    raise typer.Exit(1)
         if isinstance(saved, traces.Counterexample):
             _check_endpoint(machine, current)
     except RangeError as error:

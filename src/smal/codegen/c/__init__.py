@@ -7,6 +7,7 @@ from smal.codegen.c.model import CModel, build_model
 from smal.codegen.c.options import COptions, DispatchStrategy
 from smal.codegen.c.statements import emit_statements
 from smal.codegen.c.types import CTypeError, CTypes, map_types
+from smal.debug.format import Level as TraceLevel
 
 __all__ = [
     "CBackend",
@@ -16,6 +17,7 @@ __all__ = [
     "CTypeError",
     "CTypes",
     "DispatchStrategy",
+    "TraceLevel",
     "build_model",
     "emit_expression",
     "emit_literal",

@@ -1,63 +1,101 @@
 # Debugging SMAL machines
 
-**Proposed architecture.** The debugger and firmware hooks are planned. Today you can [save and replay simulations](../../../docs/cli.md#replaying-a-trace) and [verify generated C](../../../docs/cli.md#verifying-generated-c).
-
-The debugger will help you answer two questions. Why did the machine respond this way? Where did a device first behave differently from the SMAL definition?
+Use **`smal debug`** to step through a simulation and see why an event was accepted or refused. Use **`smal compare`** when firmware behaves unexpectedly and you want to find the first difference between a recorded device run and the SMAL definition.
 
 ## Explain an event
 
-Try the [counter example](../../../examples/counter/counter.smal) with the existing CLI.
+Start the [counter example](../../../examples/counter/counter.smal) from the repository root.
 
 ```sh
-smal simulate examples/counter/counter.smal increment increment increment --save-trace run.jsonl
+smal debug examples/counter/counter.smal
 ```
 
-All three inputs leave the machine in `Ready`. The first two increment the counter and emit a display action. The third is refused. In the proposed debugger, selecting that last input and running `explain` would show why.
+At the debugger prompt, enter these commands.
 
 ```text
-Step 3   Ready + increment → refused
-Guard    count < LIMIT → false (2 < 2)
-Context  count stayed at 2
-Effects  none
+send increment
+send increment
+send increment
+explain
 ```
 
-You could step back to inspect an earlier configuration, change the next input, or continue to a breakpoint. Stepping back restores simulated state and context. It cannot undo actions on a device.
+The first two increments raise `count` to 2. The third is refused because `count < LIMIT` is now false (`2 < 2`). The counter stays at 2 and emits no display action.
 
-## How tracing works
+Try a different third input. Enter `back`, then `send reset`. Use `save branch.jsonl` to keep this sequence and `quit` to exit. Rewinding changes only the simulation.
 
-A dispatch is one attempt to handle an input event. Both the simulator and generated firmware can record a dispatch for later inspection.
-
-```text
-Python interpreter → optional observer ─────────────┐
-                                                    ├→ inspect or compare
-Generated C → optional hook → capture → decoder ────┘
-```
-
-SMAL uses the validated machine definition to translate numeric identifiers into names and point back to the relevant source.
-
-| Trace | What it tells you |
+| To do this | Use |
 | --- | --- |
-| Behavioral | The input, accepted or refused result, resulting state, complete context and ordered effects. This is the existing replay format. |
-| Diagnostic | Optional details such as the selected transition, guards evaluated, changed values and runtime errors. These explain how a result was reached. |
+| Inspect the current values or past inputs | `context`, `history` |
+| Rewind one input or return to the start | `back`, `reset` |
+| Step through a saved run | Start with `smal debug FILE --trace branch.jsonl`, then use `step` or `continue` |
+| Stop after an event, on reaching a state or when a value changes | `break increment`, `break Ready`, `watch count` |
 
-A refusal is a completed dispatch with unchanged state and context and no effects. A runtime range error aborts the dispatch. The debugger can show the failing expression without recording staged changes as committed.
+Type `help` for all commands. Press **Tab** to complete commands, names and paths when Python’s `readline` module is available.
 
 ## Capture firmware behavior
 
-Tracing will be off by default. When enabled, generated C will call an application hook. You can use a bounded ring buffer or send records through your existing transport. The device stores numeric identifiers so it can leave names and source locations on the host.
+Tracing is off by default. Generate C with `--trace full` to record transitions, context changes, guards, effects and errors.
 
-| Proposed level | What the device records |
-| --- | --- |
-| `transitions` | Input, source and resulting state, outcome and selected transition if any |
-| `context` | Everything above plus committed context changes |
-| `full` | Everything above plus evaluated guards, ordered effects with arguments and error details |
+```sh
+smal generate examples/counter/counter.smal -o generated --trace full
+```
+
+The generated C encodes each record. Your application supplies a callback that copies the bytes to storage or sends them to the host. The host uses the same machine definition to replay the captured inputs and compare results offline.
+
+```mermaid
+flowchart TD
+    subgraph Device
+        C[Generated C machine] -->|Binary records| W[Application callback]
+    end
+    subgraph Host
+        F[Capture file] --> D[SMAL decoder]
+        M[Machine definition] --> D
+        M --> R[Reference interpreter]
+        D -->|Starting snapshot and inputs| R
+        D -->|Device observations| A[smal compare]
+        R -->|Expected observations| A
+    end
+    W -->|Save or transfer| F
+```
+
+<details>
+<summary>Example C callback for an open binary file</summary>
+
+```c
+#include "counter.h"
+#include <stdio.h>
+
+static void record(void *user, const uint8_t *bytes, size_t size)
+{
+    fwrite(bytes, 1, size, user);
+}
+
+void run(FILE *file)
+{
+    counter_t machine;
+    counter_trace trace = { .write = record, .user = file };
+    counter_init(&machine);
+    counter_start(&trace, &machine, 0);
+    counter_dispatch_traced(&machine, COUNTER_EVENT_INCREMENT, &trace);
+    counter_end(&trace);
+}
+```
+
+Open `run.bin` in binary write mode, call `run`, then check for write errors and close the file. Use `counter_dispatch_traced` for every input. For longer runs, call `counter_checkpoint` periodically so comparison can resume after lost records.
+
+</details>
 
 ## Find the first difference
 
-The host checks that the capture matches the machine definition, then runs the same inputs through the reference interpreter from a known starting configuration. It reports the first difference with the step, input, field, expected value and observed value.
+Once the capture is on the host, run the comparison. Use `decode` to inspect individual records as JSON.
 
-For example, a device might accept the third increment while the interpreter refuses it. A transition capture can establish that difference. Only a capture with enough context data can establish the device's counter value. The debugger labels reference calculations separately from device observations.
+```sh
+smal compare examples/counter/counter.smal run.bin
+smal decode examples/counter/counter.smal run.bin
+```
 
-Missing records interrupt comparison until a checkpoint restores the full configuration. The report identifies gaps and unchecked fields. Only complete behavioral records can be exported for ordinary replay from the initial configuration.
+- **MATCH** means every recorded dispatch agreed with the reference in a complete, full-level capture.
+- **DIVERGENCE** identifies the first difference, the expected and observed values, and the source location when available.
+- **INCOMPLETE** means the evidence cannot establish a match. Lower trace levels (`transitions` or `context`), gaps and missing end records can cause this.
 
-See the [implementation plan](IMPLEMENTATION.md) for milestones and acceptance tests.
+The decoder rejects captures from a different machine definition. See the [binary format](FORMAT.md) for record layouts and identifiers.
